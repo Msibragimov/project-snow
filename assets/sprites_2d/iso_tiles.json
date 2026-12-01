@@ -1,0 +1,74 @@
+{
+  "name": "iso_tiles",
+  "frame_w": 32,
+  "frame_h": 16,
+  "frames": 6,
+  "cols": 6,
+  "durations_ms": [
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000
+  ],
+  "tags": {
+    "snow_a": {
+      "from": 0,
+      "to": 0
+    },
+    "snow_b": {
+      "from": 1,
+      "to": 1
+    },
+    "ash_snow": {
+      "from": 2,
+      "to": 2
+    },
+    "stone_slab": {
+      "from": 3,
+      "to": 3
+    },
+    "stone_cracked": {
+      "from": 4,
+      "to": 4
+    },
+    "ruin_border": {
+      "from": 5,
+      "to": 5
+    }
+  },
+  "sockets": [
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    }
+  ],
+  "has_normal": true
+}

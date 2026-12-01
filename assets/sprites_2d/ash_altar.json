@@ -1,0 +1,42 @@
+{
+  "name": "ash_altar",
+  "frame_w": 48,
+  "frame_h": 56,
+  "frames": 4,
+  "cols": 4,
+  "durations_ms": [
+    130,
+    130,
+    130,
+    130
+  ],
+  "tags": {
+    "burn": {
+      "from": 0,
+      "to": 3
+    }
+  },
+  "sockets": [
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    }
+  ],
+  "has_normal": true
+}

@@ -1,0 +1,1164 @@
+{
+  "name": "enemy_ash_knight",
+  "frame_w": 64,
+  "frame_h": 64,
+  "frames": 85,
+  "cols": 17,
+  "durations_ms": [
+    360,
+    360,
+    160,
+    160,
+    160,
+    160,
+    240,
+    240,
+    280,
+    280,
+    95,
+    95,
+    240,
+    300,
+    300,
+    300,
+    300,
+    360,
+    360,
+    160,
+    160,
+    160,
+    160,
+    240,
+    240,
+    280,
+    280,
+    95,
+    95,
+    240,
+    300,
+    300,
+    300,
+    300,
+    360,
+    360,
+    160,
+    160,
+    160,
+    160,
+    240,
+    240,
+    280,
+    280,
+    95,
+    95,
+    240,
+    300,
+    300,
+    300,
+    300,
+    360,
+    360,
+    160,
+    160,
+    160,
+    160,
+    240,
+    240,
+    280,
+    280,
+    95,
+    95,
+    240,
+    300,
+    300,
+    300,
+    300,
+    360,
+    360,
+    160,
+    160,
+    160,
+    160,
+    240,
+    240,
+    280,
+    280,
+    95,
+    95,
+    240,
+    300,
+    300,
+    300,
+    300
+  ],
+  "tags": {
+    "idle_s": {
+      "from": 0,
+      "to": 1
+    },
+    "walk_s": {
+      "from": 2,
+      "to": 5
+    },
+    "windup_cleave_s": {
+      "from": 6,
+      "to": 7
+    },
+    "windup_slam_s": {
+      "from": 8,
+      "to": 9
+    },
+    "attack_s": {
+      "from": 10,
+      "to": 11
+    },
+    "stagger_s": {
+      "from": 12,
+      "to": 12
+    },
+    "kneel_s": {
+      "from": 13,
+      "to": 14
+    },
+    "death_s": {
+      "from": 15,
+      "to": 16
+    },
+    "idle_se": {
+      "from": 17,
+      "to": 18
+    },
+    "walk_se": {
+      "from": 19,
+      "to": 22
+    },
+    "windup_cleave_se": {
+      "from": 23,
+      "to": 24
+    },
+    "windup_slam_se": {
+      "from": 25,
+      "to": 26
+    },
+    "attack_se": {
+      "from": 27,
+      "to": 28
+    },
+    "stagger_se": {
+      "from": 29,
+      "to": 29
+    },
+    "kneel_se": {
+      "from": 30,
+      "to": 31
+    },
+    "death_se": {
+      "from": 32,
+      "to": 33
+    },
+    "idle_e": {
+      "from": 34,
+      "to": 35
+    },
+    "walk_e": {
+      "from": 36,
+      "to": 39
+    },
+    "windup_cleave_e": {
+      "from": 40,
+      "to": 41
+    },
+    "windup_slam_e": {
+      "from": 42,
+      "to": 43
+    },
+    "attack_e": {
+      "from": 44,
+      "to": 45
+    },
+    "stagger_e": {
+      "from": 46,
+      "to": 46
+    },
+    "kneel_e": {
+      "from": 47,
+      "to": 48
+    },
+    "death_e": {
+      "from": 49,
+      "to": 50
+    },
+    "idle_ne": {
+      "from": 51,
+      "to": 52
+    },
+    "walk_ne": {
+      "from": 53,
+      "to": 56
+    },
+    "windup_cleave_ne": {
+      "from": 57,
+      "to": 58
+    },
+    "windup_slam_ne": {
+      "from": 59,
+      "to": 60
+    },
+    "attack_ne": {
+      "from": 61,
+      "to": 62
+    },
+    "stagger_ne": {
+      "from": 63,
+      "to": 63
+    },
+    "kneel_ne": {
+      "from": 64,
+      "to": 65
+    },
+    "death_ne": {
+      "from": 66,
+      "to": 67
+    },
+    "idle_n": {
+      "from": 68,
+      "to": 69
+    },
+    "walk_n": {
+      "from": 70,
+      "to": 73
+    },
+    "windup_cleave_n": {
+      "from": 74,
+      "to": 75
+    },
+    "windup_slam_n": {
+      "from": 76,
+      "to": 77
+    },
+    "attack_n": {
+      "from": 78,
+      "to": 79
+    },
+    "stagger_n": {
+      "from": 80,
+      "to": 80
+    },
+    "kneel_n": {
+      "from": 81,
+      "to": 82
+    },
+    "death_n": {
+      "from": 83,
+      "to": 84
+    }
+  },
+  "sockets": [
+    {
+      "hand_r": [
+        25,
+        44
+      ],
+      "hand_l": [
+        39,
+        44
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        25,
+        43
+      ],
+      "hand_l": [
+        39,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        25,
+        43
+      ],
+      "hand_l": [
+        39,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        25,
+        44
+      ],
+      "hand_l": [
+        39,
+        44
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        25,
+        43
+      ],
+      "hand_l": [
+        39,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        25,
+        44
+      ],
+      "hand_l": [
+        39,
+        44
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        21,
+        41
+      ],
+      "hand_l": [
+        37,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        21,
+        39
+      ],
+      "hand_l": [
+        37,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        23,
+        36
+      ],
+      "hand_l": [
+        38,
+        38
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        23,
+        32
+      ],
+      "hand_l": [
+        38,
+        34
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        31,
+        45
+      ],
+      "hand_l": [
+        41,
+        47
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        31,
+        48
+      ],
+      "hand_l": [
+        41,
+        47
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        19,
+        40
+      ],
+      "hand_l": [
+        36,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        26,
+        54
+      ],
+      "hand_l": [
+        38,
+        53
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        26,
+        55
+      ],
+      "hand_l": [
+        38,
+        54
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        22,
+        51
+      ],
+      "hand_l": [
+        36,
+        51
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": [
+        38,
+        44
+      ],
+      "hand_l": [
+        26,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        38,
+        43
+      ],
+      "hand_l": [
+        26,
+        42
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        38,
+        43
+      ],
+      "hand_l": [
+        26,
+        42
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        38,
+        44
+      ],
+      "hand_l": [
+        26,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        38,
+        43
+      ],
+      "hand_l": [
+        26,
+        42
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        38,
+        44
+      ],
+      "hand_l": [
+        26,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        31,
+        41
+      ],
+      "hand_l": [
+        21,
+        42
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        31,
+        39
+      ],
+      "hand_l": [
+        21,
+        42
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        34,
+        36
+      ],
+      "hand_l": [
+        23,
+        37
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        34,
+        32
+      ],
+      "hand_l": [
+        23,
+        33
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        48,
+        45
+      ],
+      "hand_l": [
+        32,
+        46
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        48,
+        48
+      ],
+      "hand_l": [
+        32,
+        46
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        32,
+        40
+      ],
+      "hand_l": [
+        23,
+        42
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        39,
+        54
+      ],
+      "hand_l": [
+        25,
+        52
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        39,
+        55
+      ],
+      "hand_l": [
+        25,
+        53
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        35,
+        51
+      ],
+      "hand_l": [
+        23,
+        50
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": [
+        40,
+        43
+      ],
+      "hand_l": [
+        33,
+        44
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        40,
+        42
+      ],
+      "hand_l": [
+        33,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        40,
+        42
+      ],
+      "hand_l": [
+        33,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        40,
+        43
+      ],
+      "hand_l": [
+        33,
+        44
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        40,
+        42
+      ],
+      "hand_l": [
+        33,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        40,
+        43
+      ],
+      "hand_l": [
+        33,
+        44
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        33,
+        40
+      ],
+      "hand_l": [
+        28,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        33,
+        38
+      ],
+      "hand_l": [
+        28,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        36,
+        35
+      ],
+      "hand_l": [
+        30,
+        38
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        36,
+        31
+      ],
+      "hand_l": [
+        30,
+        34
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        50,
+        44
+      ],
+      "hand_l": [
+        39,
+        47
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        50,
+        47
+      ],
+      "hand_l": [
+        39,
+        47
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        34,
+        39
+      ],
+      "hand_l": [
+        30,
+        43
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        41,
+        53
+      ],
+      "hand_l": [
+        32,
+        53
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        41,
+        54
+      ],
+      "hand_l": [
+        32,
+        54
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        37,
+        50
+      ],
+      "hand_l": [
+        30,
+        51
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": [
+        39,
+        41
+      ],
+      "hand_l": [
+        27,
+        42
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        39,
+        40
+      ],
+      "hand_l": [
+        27,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        39,
+        40
+      ],
+      "hand_l": [
+        27,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        39,
+        41
+      ],
+      "hand_l": [
+        27,
+        42
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        39,
+        40
+      ],
+      "hand_l": [
+        27,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        39,
+        41
+      ],
+      "hand_l": [
+        27,
+        42
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        32,
+        38
+      ],
+      "hand_l": [
+        22,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        32,
+        36
+      ],
+      "hand_l": [
+        22,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        35,
+        33
+      ],
+      "hand_l": [
+        24,
+        36
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        35,
+        29
+      ],
+      "hand_l": [
+        24,
+        32
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        49,
+        42
+      ],
+      "hand_l": [
+        33,
+        45
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        49,
+        45
+      ],
+      "hand_l": [
+        33,
+        45
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        33,
+        37
+      ],
+      "hand_l": [
+        24,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        40,
+        51
+      ],
+      "hand_l": [
+        26,
+        51
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        40,
+        52
+      ],
+      "hand_l": [
+        26,
+        52
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        36,
+        48
+      ],
+      "hand_l": [
+        24,
+        49
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": [
+        39,
+        42
+      ],
+      "hand_l": [
+        25,
+        42
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        39,
+        41
+      ],
+      "hand_l": [
+        25,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        39,
+        41
+      ],
+      "hand_l": [
+        25,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        39,
+        42
+      ],
+      "hand_l": [
+        25,
+        42
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        39,
+        41
+      ],
+      "hand_l": [
+        25,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        39,
+        42
+      ],
+      "hand_l": [
+        25,
+        42
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        35,
+        39
+      ],
+      "hand_l": [
+        23,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        35,
+        37
+      ],
+      "hand_l": [
+        23,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        37,
+        34
+      ],
+      "hand_l": [
+        24,
+        36
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        37,
+        30
+      ],
+      "hand_l": [
+        24,
+        32
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        45,
+        43
+      ],
+      "hand_l": [
+        27,
+        45
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        45,
+        46
+      ],
+      "hand_l": [
+        27,
+        45
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        33,
+        38
+      ],
+      "hand_l": [
+        22,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        40,
+        52
+      ],
+      "hand_l": [
+        24,
+        51
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        40,
+        53
+      ],
+      "hand_l": [
+        24,
+        52
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        36,
+        49
+      ],
+      "hand_l": [
+        22,
+        49
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    }
+  ],
+  "has_normal": true
+}

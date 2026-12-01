@@ -1,0 +1,42 @@
+{
+  "name": "brazier",
+  "frame_w": 24,
+  "frame_h": 36,
+  "frames": 4,
+  "cols": 4,
+  "durations_ms": [
+    120,
+    120,
+    120,
+    120
+  ],
+  "tags": {
+    "burn": {
+      "from": 0,
+      "to": 3
+    }
+  },
+  "sockets": [
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    }
+  ],
+  "has_normal": true
+}

@@ -1,0 +1,66 @@
+{
+  "name": "weapons",
+  "frame_w": 32,
+  "frame_h": 32,
+  "frames": 4,
+  "cols": 4,
+  "durations_ms": [
+    1000,
+    1000,
+    1000,
+    1000
+  ],
+  "tags": {
+    "north_sword": {
+      "from": 0,
+      "to": 0
+    },
+    "north_shield": {
+      "from": 1,
+      "to": 1
+    },
+    "ash_greataxe": {
+      "from": 2,
+      "to": 2
+    },
+    "enemy_greataxe": {
+      "from": 3,
+      "to": 3
+    }
+  },
+  "sockets": [
+    {
+      "hand_r": [
+        16,
+        24
+      ],
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": [
+        16,
+        16
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        16,
+        25
+      ],
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": [
+        16,
+        26
+      ],
+      "hand_l": null,
+      "behind": false
+    }
+  ],
+  "has_normal": true
+}

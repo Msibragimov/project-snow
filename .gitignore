@@ -1,0 +1,8 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Pipeline temporary staging and Python cache
+tools/_staging/
+**/__pycache__/
+*.pyc
