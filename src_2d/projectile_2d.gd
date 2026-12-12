@@ -1,0 +1,160 @@
+class_name Projectile2D
+extends Node2D
+
+const SPRITE_DIR := "res://assets/sprites_2d/"
+
+var _tag: String = "crossbow_bolt"
+var _dir: Vector2 = Vector2.RIGHT
+var _speed: float = 210.0
+var _damage: float = 20.0
+var _posture: float = 18.0
+var _from_player: bool = false
+var _life: float = 1.6
+var _anim_t: float = 0.0
+var _passed_player: bool = false
+
+var _arena: Arena2D
+var _player: Node2D
+var _shooter: Node2D
+var _sfx: SfxSynth
+var _sprite: Sprite2D
+var _meta: Dictionary = {}
+
+
+func setup(
+	p_tag: String,
+	p_origin: Vector2,
+	p_dir: Vector2,
+	p_speed: float,
+	p_damage: float,
+	p_posture: float,
+	p_from_player: bool,
+	p_arena: Arena2D,
+	p_player: Node2D,
+	p_sfx: SfxSynth,
+	p_tint: Color = Color.WHITE,
+	p_shooter: Node2D = null
+) -> void:
+	_tag = p_tag
+	global_position = p_origin
+	_dir = IsoMath.iso_dir_normalized(p_dir)
+	_speed = p_speed
+	_damage = p_damage
+	_posture = p_posture
+	_from_player = p_from_player
+	_arena = p_arena
+	_player = p_player
+	_shooter = p_shooter
+	_sfx = p_sfx
+
+	# Zero disk I/O per shot: cached in AssetCache2D
+	_meta = AssetCache2D.get_sprite_meta("vfx_slashes")
+
+	_sprite = Sprite2D.new()
+	_sprite.texture = AssetCache2D.get_texture(SPRITE_DIR + "vfx_slashes.png")
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_sprite.region_enabled = true
+	_sprite.centered = true
+	_sprite.position = Vector2(0.0, -14.0)
+	_sprite.rotation = atan2(_dir.y, _dir.x)
+	_sprite.modulate = p_tint
+	_sprite.z_index = 5
+	add_child(_sprite)
+	_update_frame()
+
+
+func _hits_world_wall(prev_pos: Vector2, next_pos: Vector2) -> bool:
+	var space := get_world_2d().direct_space_state
+	if space != null:
+		var ray := PhysicsRayQueryParameters2D.create(prev_pos, next_pos, 1)
+		ray.collide_with_bodies = true
+		ray.collide_with_areas = false
+		var hit := space.intersect_ray(ray)
+		if not hit.is_empty():
+			return true
+	if _arena != null and _arena.has_method("is_walkable_world"):
+		return not _arena.is_walkable_world(next_pos)
+	return false
+
+
+func _physics_process(delta: float) -> void:
+	_life -= delta
+	if _life <= 0.0:
+		queue_free()
+		return
+
+	_anim_t += delta
+	_update_frame()
+
+	var prev_pos := global_position
+	var next_pos := global_position + IsoMath.iso_move_velocity(_dir, _speed) * delta
+	if _hits_world_wall(prev_pos, next_pos):
+		global_position = next_pos
+		_spawn_burst(Color(0.85, 0.85, 0.90))
+		queue_free()
+		return
+	global_position = next_pos
+
+	if _from_player:
+		for e in get_tree().get_nodes_in_group("enemy"):
+			if e is Node2D and is_instance_valid(e) and not bool(e.call("is_dead")):
+				var enemy := e as Node2D
+				if IsoMath.iso_distance(global_position, enemy.global_position) <= 24.0:
+					var atk := CombatTypes.AttackData.new(_tag, _damage, _posture, 0.055, 36.0, false, false, false, false, 0.0, 0.0, 0.0, 0.0)
+					enemy.call("receive_attack", _damage, _posture, 8.0, _dir, atk)
+					if _sfx != null:
+						_sfx.play("hit_impact", 0.08, -3.0)
+					_spawn_burst(_sprite.modulate)
+					queue_free()
+					return
+	else:
+		if not _passed_player and _player != null and is_instance_valid(_player):
+			if IsoMath.iso_distance(global_position, _player.global_position) <= 18.0:
+				var src_node: Node2D = _shooter if (_shooter != null and is_instance_valid(_shooter)) else null
+				var res: String = str(_player.call("receive_enemy_attack", _damage, _posture, _dir, "", 0.0, src_node))
+				if res == "dodged":
+					_passed_player = true
+				else:
+					_spawn_burst(Color(0.92, 0.78, 0.44))
+					queue_free()
+					return
+
+
+func _update_frame() -> void:
+	if _sprite == null or _meta.is_empty():
+		return
+	var tags: Dictionary = _meta.get("tags", {})
+	if not tags.has(_tag):
+		return
+	var t: Dictionary = tags[_tag]
+	var f_from := int(t["from"])
+	var f_to := int(t["to"])
+	var count := maxi(1, f_to - f_from + 1)
+	var f_idx := f_from + (int(floor(_anim_t * 14.0)) % count)
+	var fw := int(_meta.get("frame_w", 48))
+	var fh := int(_meta.get("frame_h", 48))
+	var cols := maxi(1, int(_meta.get("cols", 17)))
+	_sprite.region_rect = Rect2((f_idx % cols) * fw, (f_idx / cols) * fh, fw, fh)
+
+
+func _spawn_burst(col: Color) -> void:
+	var parent_node := get_parent()
+	if parent_node == null:
+		return
+	var p := CPUParticles2D.new()
+	p.position = global_position + Vector2(0.0, -14.0)
+	p.emitting = true
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = 8
+	p.lifetime = 0.25
+	p.spread = 180.0
+	p.initial_velocity_min = 25.0
+	p.initial_velocity_max = 55.0
+	p.color = col
+	p.z_index = 6
+	parent_node.add_child(p)
+	get_tree().create_timer(0.35).timeout.connect(func() -> void:
+		if is_instance_valid(p):
+			p.queue_free()
+	)

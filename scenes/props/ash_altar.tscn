@@ -1,0 +1,56 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src_2d/world/world_interactable_2d.gd" id="1_4gs0l"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/ash_altar.png" id="2_4b84u"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/ash_altar_n.png" id="3_iokej"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/light_radial_dither.png" id="4_0mv8n"]
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_rb1pv"]
+diffuse_texture = ExtResource("2_4b84u")
+normal_texture = ExtResource("3_iokej")
+texture_filter = 1
+
+[node name="AshAltar" type="Node2D" unique_id=626198772]
+script = ExtResource("1_4gs0l")
+kind = "bonfire"
+interact_id = "bonfire"
+prompt_text = "[F] Костёр Пепла"
+anim_frames = 4
+anim_fps = 7.5
+frame_size = Vector2i(48, 56)
+flicker_light_base = 2.05
+flicker_light_amp = 0.14
+
+[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=977342745]
+collision_mask = 0
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=161321764]
+polygon = PackedVector2Array(0, -8, 14, 0, 0, 8, -14, 0)
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=302882282]
+texture_filter = 1
+position = Vector2(0, -20)
+texture = SubResource("CanvasTexture_rb1pv")
+region_enabled = true
+region_rect = Rect2(0, 0, 48, 56)
+
+[node name="PointLight2D" type="PointLight2D" parent="." unique_id=92200593]
+position = Vector2(0, -22)
+color = Color(1, 0.62, 0.28, 1)
+energy = 2.15
+shadow_enabled = true
+texture = ExtResource("4_0mv8n")
+texture_scale = 3.2
+
+[node name="Embers" type="CPUParticles2D" parent="." unique_id=115603405]
+position = Vector2(0, -24)
+amount = 14
+lifetime = 1.4
+emission_shape = 3
+emission_rect_extents = Vector2(6, 2)
+direction = Vector2(0, -1)
+spread = 24.0
+gravity = Vector2(0, -4)
+initial_velocity_min = 12.0
+initial_velocity_max = 22.0
+color = Color(1, 0.65, 0.24, 0.9)

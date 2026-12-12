@@ -1,0 +1,42 @@
+{
+  "name": "npc_merchant",
+  "frame_w": 48,
+  "frame_h": 48,
+  "frames": 4,
+  "cols": 4,
+  "durations_ms": [
+    260,
+    260,
+    260,
+    260
+  ],
+  "tags": {
+    "idle": {
+      "from": 0,
+      "to": 3
+    }
+  },
+  "sockets": [
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    }
+  ],
+  "has_normal": true
+}

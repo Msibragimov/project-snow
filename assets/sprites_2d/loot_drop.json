@@ -1,0 +1,42 @@
+{
+  "name": "loot_drop",
+  "frame_w": 24,
+  "frame_h": 28,
+  "frames": 4,
+  "cols": 4,
+  "durations_ms": [
+    170,
+    170,
+    170,
+    170
+  ],
+  "tags": {
+    "pulse": {
+      "from": 0,
+      "to": 3
+    }
+  },
+  "sockets": [
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    }
+  ],
+  "has_normal": true
+}

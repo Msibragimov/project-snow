@@ -2,9 +2,13 @@
   "name": "weapons",
   "frame_w": 32,
   "frame_h": 32,
-  "frames": 4,
-  "cols": 4,
+  "frames": 8,
+  "cols": 8,
   "durations_ms": [
+    1000,
+    1000,
+    1000,
+    1000,
     1000,
     1000,
     1000,
@@ -26,6 +30,22 @@
     "enemy_greataxe": {
       "from": 3,
       "to": 3
+    },
+    "footman_sword": {
+      "from": 4,
+      "to": 4
+    },
+    "footman_shield": {
+      "from": 5,
+      "to": 5
+    },
+    "crossbow": {
+      "from": 6,
+      "to": 6
+    },
+    "stalker_dagger": {
+      "from": 7,
+      "to": 7
     }
   },
   "sockets": [
@@ -57,6 +77,38 @@
       "hand_r": [
         16,
         26
+      ],
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": [
+        16,
+        24
+      ],
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": [
+        16,
+        16
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        16,
+        21
+      ],
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": [
+        16,
+        23
       ],
       "hand_l": null,
       "behind": false

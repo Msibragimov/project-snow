@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src_2d/world/brazier_2d.gd" id="1_atfvk"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/brazier.png" id="2_j7soe"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/brazier_n.png" id="3_kucef"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/light_radial_dither.png" id="4_mml07"]
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_i6nrq"]
+diffuse_texture = ExtResource("2_j7soe")
+normal_texture = ExtResource("3_kucef")
+texture_filter = 1
+
+[node name="Brazier" type="StaticBody2D" unique_id=89958273]
+script = ExtResource("1_atfvk")
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="." unique_id=1715442536]
+polygon = PackedVector2Array(0, -4, 8, 0, 0, 4, -8, 0)
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1861975400]
+texture_filter = 1
+position = Vector2(0, -13)
+texture = SubResource("CanvasTexture_i6nrq")
+region_enabled = true
+region_rect = Rect2(0, 0, 24, 36)
+
+[node name="PointLight2D" type="PointLight2D" parent="." unique_id=1050269166]
+position = Vector2(0, -16)
+color = Color(1, 0.56, 0.24, 1)
+energy = 1.3
+shadow_enabled = true
+texture = ExtResource("4_mml07")
+texture_scale = 2.0

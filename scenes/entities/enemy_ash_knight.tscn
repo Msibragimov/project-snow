@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src_2d/enemy_knight_2d.gd" id="1_w755l"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_uv8dn"]
+radius = 9.0
+
+[node name="EnemyAshKnight" type="CharacterBody2D" unique_id=675283104]
+collision_layer = 4
+collision_mask = 3
+motion_mode = 1
+script = ExtResource("1_w755l")
+max_hp = 240.0
+max_posture = 125.0
+gold_reward = 150
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=365628585]
+position = Vector2(0, -2)
+shape = SubResource("CircleShape2D_uv8dn")

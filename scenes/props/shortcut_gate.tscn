@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src_2d/world/world_interactable_2d.gd" id="1_kfjh5"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/shortcut_gate.png" id="2_qss0e"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/shortcut_gate_n.png" id="3_1uglg"]
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_51xy8"]
+diffuse_texture = ExtResource("2_qss0e")
+normal_texture = ExtResource("3_1uglg")
+texture_filter = 1
+
+[node name="ShortcutGate" type="Node2D" unique_id=713463234]
+script = ExtResource("1_kfjh5")
+kind = "shortcut_gate"
+interact_id = "gate"
+prompt_text = "[F] Осмотреть решётку"
+frame_size = Vector2i(64, 64)
+
+[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=1911894883]
+
+[node name="TileCol_0" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=2116908092]
+position = Vector2(-24, -12)
+polygon = PackedVector2Array(0, -8, 16, 0, 0, 8, -16, 0)
+
+[node name="TileCol_1" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=396339209]
+position = Vector2(-8, -4)
+polygon = PackedVector2Array(0, -8, 16, 0, 0, 8, -16, 0)
+
+[node name="TileCol_2" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=694828490]
+position = Vector2(8, 4)
+polygon = PackedVector2Array(0, -8, 16, 0, 0, 8, -16, 0)
+
+[node name="TileCol_3" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=115047096]
+position = Vector2(24, 12)
+polygon = PackedVector2Array(0, -8, 16, 0, 0, 8, -16, 0)
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1542522859]
+texture_filter = 1
+position = Vector2(0, -24)
+texture = SubResource("CanvasTexture_51xy8")
+region_enabled = true
+region_rect = Rect2(0, 0, 64, 64)

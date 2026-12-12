@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src_2d/world/world_interactable_2d.gd" id="1_13xdm"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/rune_stone.png" id="2_qetbb"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/rune_stone_n.png" id="3_3yflt"]
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_pljlc"]
+diffuse_texture = ExtResource("2_qetbb")
+normal_texture = ExtResource("3_3yflt")
+texture_filter = 1
+
+[node name="RuneStone" type="Node2D" unique_id=460737727]
+script = ExtResource("1_13xdm")
+prompt_text = "[F] Прочесть руну"
+anim_frames = 4
+anim_fps = 3.5
+frame_size = Vector2i(28, 24)
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1184122238]
+texture_filter = 1
+position = Vector2(0, -4)
+texture = SubResource("CanvasTexture_pljlc")
+region_enabled = true
+region_rect = Rect2(0, 0, 28, 24)

@@ -1,6 +1,50 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://src_2d/prototype_2d_main.gd" id="1_main2d"]
+[ext_resource type="Script" path="res://src_2d/prototype_2d_main.gd" id="1_0gved"]
+[ext_resource type="PackedScene" path="res://scenes/world/mvp_level.tscn" id="2_xyior"]
+[ext_resource type="Script" path="res://src_2d/arena_2d.gd" id="3_5py7i"]
+[ext_resource type="Script" path="res://src_2d/core/sfx_synth.gd" id="4_abcs4"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud_2d.tscn" id="5_4t0ed"]
+[ext_resource type="Script" path="res://src_2d/hud_2d.gd" id="6_3itfe"]
 
-[node name="Prototype2D" type="Node"]
-script = ExtResource("1_main2d")
+[node name="Prototype2D" type="Node" unique_id=942776596]
+script = ExtResource("1_0gved")
+
+[node name="Backdrop" type="ColorRect" parent="." unique_id=1395925731]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.02, 0.025, 0.04, 1)
+
+[node name="ViewportClip" type="Control" parent="." unique_id=1486507447]
+clip_contents = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="SubViewport" type="SubViewport" parent="ViewportClip" unique_id=582418141]
+snap_2d_transforms_to_pixel = true
+snap_2d_vertices_to_pixel = true
+canvas_item_default_texture_filter = 0
+size = Vector2i(480, 270)
+render_target_update_mode = 4
+
+[node name="MvpLevel" type="Node2D" parent="ViewportClip/SubViewport" unique_id=728923517 instance=ExtResource("2_xyior")]
+script = ExtResource("3_5py7i")
+
+[node name="IsoPixelCamera2D" type="Camera2D" parent="ViewportClip/SubViewport" unique_id=1288887047]
+
+[node name="DisplayRect" type="TextureRect" parent="ViewportClip" unique_id=1538966932]
+texture_filter = 1
+layout_mode = 0
+mouse_filter = 2
+expand_mode = 1
+
+[node name="SfxSynth" type="Node" parent="." unique_id=237855889]
+script = ExtResource("4_abcs4")
+
+[node name="Hud2D" type="CanvasLayer" parent="." unique_id=753628990 instance=ExtResource("5_4t0ed")]
+layer = 10
+script = ExtResource("6_3itfe")

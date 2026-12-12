@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/snow_pine.png" id="1_s4ela"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/snow_pine_n.png" id="2_3surd"]
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_hvqc6"]
+diffuse_texture = ExtResource("1_s4ela")
+normal_texture = ExtResource("2_3surd")
+texture_filter = 1
+
+[node name="SnowPine" type="StaticBody2D" unique_id=1503134547]
+collision_mask = 0
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="." unique_id=244082765]
+polygon = PackedVector2Array(0, -5, 9, 0, 0, 5, -9, 0)
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=963552694]
+texture_filter = 1
+position = Vector2(0, -25)
+texture = SubResource("CanvasTexture_hvqc6")

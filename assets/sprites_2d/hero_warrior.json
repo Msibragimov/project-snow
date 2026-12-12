@@ -2,7 +2,7 @@
   "name": "hero_warrior",
   "frame_w": 48,
   "frame_h": 48,
-  "frames": 85,
+  "frames": 105,
   "cols": 17,
   "durations_ms": [
     340,
@@ -19,6 +19,10 @@
     110,
     85,
     85,
+    180,
+    180,
+    420,
+    420,
     220,
     280,
     280,
@@ -36,6 +40,10 @@
     110,
     85,
     85,
+    180,
+    180,
+    420,
+    420,
     220,
     280,
     280,
@@ -53,6 +61,10 @@
     110,
     85,
     85,
+    180,
+    180,
+    420,
+    420,
     220,
     280,
     280,
@@ -70,6 +82,10 @@
     110,
     85,
     85,
+    180,
+    180,
+    420,
+    420,
     220,
     280,
     280,
@@ -87,6 +103,10 @@
     110,
     85,
     85,
+    180,
+    180,
+    420,
+    420,
     220,
     280,
     280
@@ -116,141 +136,181 @@
       "from": 12,
       "to": 13
     },
-    "stagger_s": {
+    "use_item_s": {
       "from": 14,
-      "to": 14
+      "to": 15
     },
-    "death_s": {
-      "from": 15,
-      "to": 16
+    "meditate_s": {
+      "from": 16,
+      "to": 17
     },
-    "idle_se": {
-      "from": 17,
+    "stagger_s": {
+      "from": 18,
       "to": 18
     },
-    "walk_se": {
+    "death_s": {
       "from": 19,
+      "to": 20
+    },
+    "idle_se": {
+      "from": 21,
       "to": 22
     },
-    "dodge_se": {
+    "walk_se": {
       "from": 23,
-      "to": 25
-    },
-    "block_se": {
-      "from": 26,
       "to": 26
     },
-    "windup_se": {
+    "dodge_se": {
       "from": 27,
-      "to": 28
+      "to": 29
     },
-    "attack_se": {
-      "from": 29,
+    "block_se": {
+      "from": 30,
       "to": 30
     },
-    "stagger_se": {
+    "windup_se": {
       "from": 31,
-      "to": 31
+      "to": 32
     },
-    "death_se": {
-      "from": 32,
-      "to": 33
+    "attack_se": {
+      "from": 33,
+      "to": 34
     },
-    "idle_e": {
-      "from": 34,
-      "to": 35
+    "use_item_se": {
+      "from": 35,
+      "to": 36
     },
-    "walk_e": {
-      "from": 36,
+    "meditate_se": {
+      "from": 37,
+      "to": 38
+    },
+    "stagger_se": {
+      "from": 39,
       "to": 39
     },
-    "dodge_e": {
+    "death_se": {
       "from": 40,
-      "to": 42
+      "to": 41
     },
-    "block_e": {
-      "from": 43,
+    "idle_e": {
+      "from": 42,
       "to": 43
     },
-    "windup_e": {
+    "walk_e": {
       "from": 44,
-      "to": 45
-    },
-    "attack_e": {
-      "from": 46,
       "to": 47
     },
-    "stagger_e": {
+    "dodge_e": {
       "from": 48,
-      "to": 48
-    },
-    "death_e": {
-      "from": 49,
       "to": 50
     },
-    "idle_ne": {
+    "block_e": {
       "from": 51,
-      "to": 52
+      "to": 51
     },
-    "walk_ne": {
-      "from": 53,
-      "to": 56
+    "windup_e": {
+      "from": 52,
+      "to": 53
     },
-    "dodge_ne": {
-      "from": 57,
+    "attack_e": {
+      "from": 54,
+      "to": 55
+    },
+    "use_item_e": {
+      "from": 56,
+      "to": 57
+    },
+    "meditate_e": {
+      "from": 58,
       "to": 59
     },
-    "block_ne": {
+    "stagger_e": {
       "from": 60,
       "to": 60
     },
-    "windup_ne": {
+    "death_e": {
       "from": 61,
       "to": 62
     },
-    "attack_ne": {
+    "idle_ne": {
       "from": 63,
       "to": 64
     },
-    "stagger_ne": {
+    "walk_ne": {
       "from": 65,
-      "to": 65
+      "to": 68
     },
-    "death_ne": {
-      "from": 66,
-      "to": 67
+    "dodge_ne": {
+      "from": 69,
+      "to": 71
     },
-    "idle_n": {
-      "from": 68,
-      "to": 69
+    "block_ne": {
+      "from": 72,
+      "to": 72
     },
-    "walk_n": {
-      "from": 70,
-      "to": 73
+    "windup_ne": {
+      "from": 73,
+      "to": 74
     },
-    "dodge_n": {
-      "from": 74,
+    "attack_ne": {
+      "from": 75,
       "to": 76
     },
-    "block_n": {
+    "use_item_ne": {
       "from": 77,
-      "to": 77
+      "to": 78
     },
-    "windup_n": {
-      "from": 78,
-      "to": 79
+    "meditate_ne": {
+      "from": 79,
+      "to": 80
     },
-    "attack_n": {
-      "from": 80,
+    "stagger_ne": {
+      "from": 81,
       "to": 81
     },
-    "stagger_n": {
+    "death_ne": {
       "from": 82,
-      "to": 82
+      "to": 83
+    },
+    "idle_n": {
+      "from": 84,
+      "to": 85
+    },
+    "walk_n": {
+      "from": 86,
+      "to": 89
+    },
+    "dodge_n": {
+      "from": 90,
+      "to": 92
+    },
+    "block_n": {
+      "from": 93,
+      "to": 93
+    },
+    "windup_n": {
+      "from": 94,
+      "to": 95
+    },
+    "attack_n": {
+      "from": 96,
+      "to": 97
+    },
+    "use_item_n": {
+      "from": 98,
+      "to": 99
+    },
+    "meditate_n": {
+      "from": 100,
+      "to": 101
+    },
+    "stagger_n": {
+      "from": 102,
+      "to": 102
     },
     "death_n": {
-      "from": 83,
-      "to": 84
+      "from": 103,
+      "to": 104
     }
   },
   "sockets": [
@@ -405,6 +465,50 @@
       "hand_l": [
         32,
         35
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        16,
+        32
+      ],
+      "hand_l": [
+        31,
+        32
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        16,
+        31
+      ],
+      "hand_l": [
+        31,
+        33
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        17,
+        42
+      ],
+      "hand_l": [
+        31,
+        42
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        17,
+        43
+      ],
+      "hand_l": [
+        31,
+        43
       ],
       "behind": false
     },
@@ -591,6 +695,50 @@
     },
     {
       "hand_r": [
+        27,
+        32
+      ],
+      "hand_l": [
+        20,
+        31
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        27,
+        31
+      ],
+      "hand_l": [
+        20,
+        32
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        28,
+        42
+      ],
+      "hand_l": [
+        20,
+        41
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        28,
+        43
+      ],
+      "hand_l": [
+        20,
+        42
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
         23,
         28
       ],
@@ -767,6 +915,50 @@
       "hand_l": [
         31,
         35
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        29,
+        31
+      ],
+      "hand_l": [
+        26,
+        32
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        29,
+        30
+      ],
+      "hand_l": [
+        26,
+        33
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        30,
+        41
+      ],
+      "hand_l": [
+        26,
+        42
+      ],
+      "behind": false
+    },
+    {
+      "hand_r": [
+        30,
+        42
+      ],
+      "hand_l": [
+        26,
+        43
       ],
       "behind": false
     },
@@ -953,6 +1145,50 @@
     },
     {
       "hand_r": [
+        28,
+        29
+      ],
+      "hand_l": [
+        21,
+        30
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        28,
+        28
+      ],
+      "hand_l": [
+        21,
+        31
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        29,
+        39
+      ],
+      "hand_l": [
+        21,
+        40
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        29,
+        40
+      ],
+      "hand_l": [
+        21,
+        41
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
         24,
         25
       ],
@@ -1129,6 +1365,50 @@
       "hand_l": [
         20,
         33
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        28,
+        30
+      ],
+      "hand_l": [
+        19,
+        30
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        28,
+        29
+      ],
+      "hand_l": [
+        19,
+        31
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        29,
+        40
+      ],
+      "hand_l": [
+        19,
+        40
+      ],
+      "behind": true
+    },
+    {
+      "hand_r": [
+        29,
+        41
+      ],
+      "hand_l": [
+        19,
+        41
       ],
       "behind": true
     },

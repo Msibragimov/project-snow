@@ -1,0 +1,36 @@
+[gd_resource type="TileSet" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/iso_tiles.png" id="1_kc50a"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/iso_tiles_n.png" id="2_r50px"]
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_g32ir"]
+diffuse_texture = ExtResource("1_kc50a")
+normal_texture = ExtResource("2_r50px")
+texture_filter = 1
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_08y02"]
+texture = SubResource("CanvasTexture_g32ir")
+texture_region_size = Vector2i(32, 16)
+0:0/0 = 0
+1:0/0 = 0
+2:0/0 = 0
+3:0/0 = 0
+4:0/0 = 0
+5:0/0 = 0
+5:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -8, 16, 0, 0, 8, -16, 0)
+6:0/0 = 0
+6:0/0/custom_data_0 = true
+7:0/0 = 0
+7:0/0/custom_data_0 = true
+8:0/0 = 0
+9:0/0 = 0
+
+[resource]
+tile_shape = 1
+tile_layout = 5
+tile_size = Vector2i(32, 16)
+physics_layer_0/collision_layer = 1
+physics_layer_0/collision_mask = 0
+custom_data_layer_0/name = "ice_water"
+custom_data_layer_0/type = 1
+sources/0 = SubResource("TileSetAtlasSource_08y02")

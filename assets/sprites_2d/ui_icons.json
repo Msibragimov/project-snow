@@ -1,0 +1,354 @@
+{
+  "name": "ui_icons",
+  "frame_w": 16,
+  "frame_h": 16,
+  "frames": 34,
+  "cols": 17,
+  "durations_ms": [
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000
+  ],
+  "tags": {
+    "core_hp": {
+      "from": 0,
+      "to": 0
+    },
+    "core_stamina": {
+      "from": 1,
+      "to": 1
+    },
+    "core_focus": {
+      "from": 2,
+      "to": 2
+    },
+    "vessel_full": {
+      "from": 3,
+      "to": 3
+    },
+    "vessel_broken": {
+      "from": 4,
+      "to": 4
+    },
+    "item_bandage": {
+      "from": 5,
+      "to": 5
+    },
+    "item_focus_salt": {
+      "from": 6,
+      "to": 6
+    },
+    "item_antidote": {
+      "from": 7,
+      "to": 7
+    },
+    "item_ash_resin": {
+      "from": 8,
+      "to": 8
+    },
+    "item_ration": {
+      "from": 9,
+      "to": 9
+    },
+    "meal_venison": {
+      "from": 10,
+      "to": 10
+    },
+    "meal_stew": {
+      "from": 11,
+      "to": 11
+    },
+    "ing_meat": {
+      "from": 12,
+      "to": 12
+    },
+    "ing_herb": {
+      "from": 13,
+      "to": 13
+    },
+    "status_stun": {
+      "from": 14,
+      "to": 14
+    },
+    "status_frost": {
+      "from": 15,
+      "to": 15
+    },
+    "status_bleed": {
+      "from": 16,
+      "to": 16
+    },
+    "status_poison": {
+      "from": 17,
+      "to": 17
+    },
+    "status_toxicity": {
+      "from": 18,
+      "to": 18
+    },
+    "skill_earth": {
+      "from": 19,
+      "to": 19
+    },
+    "skill_rush": {
+      "from": 20,
+      "to": 20
+    },
+    "skill_ember": {
+      "from": 21,
+      "to": 21
+    },
+    "skill_frost": {
+      "from": 22,
+      "to": 22
+    },
+    "icon_gold": {
+      "from": 23,
+      "to": 23
+    },
+    "icon_relic": {
+      "from": 24,
+      "to": 24
+    },
+    "weapon_north_sword": {
+      "from": 25,
+      "to": 25
+    },
+    "weapon_ash_greataxe": {
+      "from": 26,
+      "to": 26
+    },
+    "ult_steel_sunder": {
+      "from": 27,
+      "to": 27
+    },
+    "ult_cinder_rift": {
+      "from": 28,
+      "to": 28
+    },
+    "ult_frost_verdict": {
+      "from": 29,
+      "to": 29
+    },
+    "status_dazed": {
+      "from": 30,
+      "to": 30
+    },
+    "icon_stealth": {
+      "from": 31,
+      "to": 31
+    },
+    "icon_counter": {
+      "from": 32,
+      "to": 32
+    },
+    "icon_lock": {
+      "from": 33,
+      "to": 33
+    }
+  },
+  "sockets": [
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    }
+  ],
+  "has_normal": false
+}

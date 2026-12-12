@@ -2,8 +2,8 @@
   "name": "vfx_slashes",
   "frame_w": 48,
   "frame_h": 48,
-  "frames": 12,
-  "cols": 12,
+  "frames": 29,
+  "cols": 17,
   "durations_ms": [
     55,
     55,
@@ -16,7 +16,24 @@
     55,
     55,
     55,
-    55
+    55,
+    60,
+    60,
+    60,
+    60,
+    65,
+    65,
+    65,
+    65,
+    65,
+    65,
+    65,
+    65,
+    70,
+    70,
+    60,
+    60,
+    60
   ],
   "tags": {
     "slash_sword": {
@@ -30,9 +47,114 @@
     "parry_sparks": {
       "from": 8,
       "to": 11
+    },
+    "skill_earth": {
+      "from": 12,
+      "to": 15
+    },
+    "skill_ember": {
+      "from": 16,
+      "to": 19
+    },
+    "skill_frost": {
+      "from": 20,
+      "to": 23
+    },
+    "crossbow_bolt": {
+      "from": 24,
+      "to": 25
+    },
+    "vfx_bleed": {
+      "from": 26,
+      "to": 28
     }
   },
   "sockets": [
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
     {
       "hand_r": null,
       "hand_l": null,

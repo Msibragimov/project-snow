@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src_2d/world/world_interactable_2d.gd" id="1_k1sgm"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/loot_drop.png" id="2_uuq2g"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/loot_drop_n.png" id="3_klqka"]
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_qvtmk"]
+diffuse_texture = ExtResource("2_uuq2g")
+normal_texture = ExtResource("3_klqka")
+texture_filter = 1
+
+[node name="LootDrop" type="Node2D" unique_id=1862022257]
+script = ExtResource("1_k1sgm")
+kind = "loot_drop"
+prompt_text = "[F] Подобрать добычу"
+anim_frames = 4
+anim_fps = 5.0
+frame_size = Vector2i(24, 28)
+hide_on_triggered = true
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=425981978]
+texture_filter = 1
+position = Vector2(0, -10)
+texture = SubResource("CanvasTexture_qvtmk")
+region_enabled = true
+region_rect = Rect2(0, 0, 24, 28)

@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/snow_rock.png" id="1_0wx2a"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/snow_rock_n.png" id="2_lky7u"]
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_tslkj"]
+diffuse_texture = ExtResource("1_0wx2a")
+normal_texture = ExtResource("2_lky7u")
+texture_filter = 1
+
+[node name="SnowRock" type="StaticBody2D" unique_id=2033896537]
+collision_mask = 0
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="." unique_id=840865253]
+polygon = PackedVector2Array(0, -5, 11, 0, 0, 5, -11, 0)
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1431119844]
+texture_filter = 1
+position = Vector2(0, -10)
+texture = SubResource("CanvasTexture_tslkj")
+region_enabled = true
+region_rect = Rect2(0, 0, 40, 32)

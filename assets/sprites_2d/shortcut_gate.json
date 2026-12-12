@@ -1,0 +1,34 @@
+{
+  "name": "shortcut_gate",
+  "frame_w": 64,
+  "frame_h": 64,
+  "frames": 2,
+  "cols": 2,
+  "durations_ms": [
+    1000,
+    1000
+  ],
+  "tags": {
+    "closed": {
+      "from": 0,
+      "to": 0
+    },
+    "open": {
+      "from": 1,
+      "to": 1
+    }
+  },
+  "sockets": [
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    }
+  ],
+  "has_normal": true
+}

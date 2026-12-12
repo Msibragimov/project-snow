@@ -1,0 +1,40 @@
+{
+  "name": "chest",
+  "frame_w": 36,
+  "frame_h": 36,
+  "frames": 3,
+  "cols": 3,
+  "durations_ms": [
+    360,
+    360,
+    1000
+  ],
+  "tags": {
+    "closed": {
+      "from": 0,
+      "to": 1
+    },
+    "open": {
+      "from": 2,
+      "to": 2
+    }
+  },
+  "sockets": [
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    }
+  ],
+  "has_normal": true
+}

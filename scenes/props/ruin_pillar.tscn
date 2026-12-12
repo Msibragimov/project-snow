@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/ruin_pillar.png" id="1_i8a0k"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/ruin_pillar_n.png" id="2_pm3y0"]
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_fruvi"]
+polygon = PackedVector2Array(0, -5, 10, 0, 0, 5, -10, 0)
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_i4rp3"]
+diffuse_texture = ExtResource("1_i8a0k")
+normal_texture = ExtResource("2_pm3y0")
+texture_filter = 1
+
+[node name="RuinPillar" type="StaticBody2D" unique_id=1057837925]
+collision_mask = 0
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="." unique_id=950239441]
+polygon = PackedVector2Array(0, -5, 10, 0, 0, 5, -10, 0)
+
+[node name="LightOccluder2D" type="LightOccluder2D" parent="." unique_id=280823963]
+occluder = SubResource("OccluderPolygon2D_fruvi")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=804682771]
+texture_filter = 1
+position = Vector2(0, -24)
+texture = SubResource("CanvasTexture_i4rp3")

@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src_2d/world/world_interactable_2d.gd" id="1_vlafn"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/lever.png" id="2_pn25h"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/lever_n.png" id="3_7xkg4"]
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_qxc7r"]
+diffuse_texture = ExtResource("2_pn25h")
+normal_texture = ExtResource("3_7xkg4")
+texture_filter = 1
+
+[node name="ShortcutLever" type="Node2D" unique_id=261971824]
+script = ExtResource("1_vlafn")
+kind = "lever"
+interact_id = "lever"
+prompt_text = "[F] Дёрнуть рычаг"
+frame_size = Vector2i(24, 32)
+
+[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=369650979]
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=1573407624]
+polygon = PackedVector2Array(0, -4, 7, 0, 0, 4, -7, 0)
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1483214357]
+texture_filter = 1
+position = Vector2(0, -11)
+texture = SubResource("CanvasTexture_qxc7r")
+region_enabled = true
+region_rect = Rect2(0, 0, 24, 32)

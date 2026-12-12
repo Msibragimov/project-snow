@@ -265,8 +265,8 @@ def export_one_aseprite(ase_path: Path) -> None:
         else:
             sockets_list = [{"hand_r": None, "hand_l": None, "behind": False} for _ in range(frames)]
 
-        is_vfx = name.startswith("vfx_")
-        if not is_vfx:
+        is_flat = name.startswith("vfx_") or name.startswith("ui_")
+        if not is_flat:
             generate_normal_map(
                 out_png,
                 out_norm,
@@ -286,7 +286,7 @@ def export_one_aseprite(ase_path: Path) -> None:
             "durations_ms": durations,
             "tags": tags,
             "sockets": sockets_list,
-            "has_normal": not is_vfx,
+            "has_normal": not is_flat,
         }
         out_json.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         print(f"Exported {name}: {frames} frames ({frame_w}x{frame_h}), tags={len(tags)}, sockets={has_sockets}")

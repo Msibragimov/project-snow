@@ -1,21 +1,9 @@
+@tool
 class_name EnemyKnight2D
-extends CharacterBody2D
+extends EnemyBase2D
 
 signal boss_died
 signal boss_engaged
-
-enum AIState {
-	IDLE_PATROL,
-	CHASE,
-	STRAFE,
-	WINDUP,
-	ATTACK_ACTIVE,
-	RECOVERY,
-	STAGGER,
-	STUNNED,
-	POSTURE_BROKEN,
-	DEAD
-}
 
 enum AttackKind {
 	WIDE_CLEAVE,
@@ -25,139 +13,73 @@ enum AttackKind {
 }
 
 const MAX_HP: float = 240.0
-const MAX_POSTURE: float = 100.0
-const MAX_STUN: float = 100.0
+const MAX_POSTURE: float = 125.0
 
-var hp: float = MAX_HP
-var posture: float = 0.0
-var stun_buildup: float = 0.0
-var is_alerted: bool = false
-
-var rig: SpriteRig2D
-var sfx: SfxSynth
-var player_ref: Node2D
-
-var _facing: Vector2 = Vector2(0.0, 1.0)
-var _state: int = AIState.IDLE_PATROL
-var _state_timer: float = 0.0
-var _posture_decay_delay: float = 0.0
-var _stun_decay_delay: float = 0.0
 var _attack_kind: int = AttackKind.WIDE_CLEAVE
-var _attack_cooldown: float = 0.7
-var _strafe_dir: float = 1.0
-var _did_hit_this_swing: bool = false
-var _windup_duration: float = 0.56
-var _patrol_origin: Vector2 = Vector2.ZERO
-var _patrol_angle: float = 0.0
-var _rng := RandomNumberGenerator.new()
+
+
+func _init() -> void:
+	max_hp = MAX_HP
+	max_posture = MAX_POSTURE
+	gold_reward = 150
 
 
 func _ready() -> void:
 	_rng.randomize()
-	add_to_group("enemy")
-	collision_layer = 4
-	collision_mask = 1 | 2
+	_ensure_base_nodes(9.0)
 
-	var col := CollisionShape2D.new()
-	var shape := CircleShape2D.new()
-	shape.radius = 9.0
-	col.shape = shape
-	col.position = Vector2(0.0, -2.0)
-	add_child(col)
-
+	var prev_rig := get_node_or_null("VisualRig")
+	if prev_rig != null:
+		prev_rig.free()
 	rig = SpriteRig2D.new()
-	rig.name = "AshKnightRig"
+	rig.name = "VisualRig"
 	rig.setup("enemy_ash_knight", true)
 	add_child(rig)
+	rig.set_pose("idle", Vector2(-1.0, 0.5).normalized(), 0.0, 0.0, 0.0)
+
+	if Engine.is_editor_hint():
+		set_physics_process(false)
+		return
+	add_to_group("enemy")
+	add_to_group("boss")
+	spawn_pos = global_position
+	reset_enemy(spawn_pos)
 
 
-func reset_enemy(spawn_pos: Vector2) -> void:
-	global_position = spawn_pos
-	_patrol_origin = spawn_pos
-	velocity = Vector2.ZERO
-	hp = MAX_HP
-	posture = 0.0
-	stun_buildup = 0.0
-	is_alerted = false
-	_facing = Vector2(-1.0, 0.5).normalized()
-	_state = AIState.IDLE_PATROL
-	_state_timer = 0.0
+func reset_enemy(p_spawn_pos: Vector2 = Vector2.INF) -> void:
+	var target_pos := spawn_pos if p_spawn_pos == Vector2.INF else p_spawn_pos
 	_attack_cooldown = 0.75
-	rig.set_pose("idle", _facing, -1.0, 0.0, 0.0)
-
-
-func is_dead() -> bool:
-	return _state == AIState.DEAD
-
-
-func is_posture_broken() -> bool:
-	return _state == AIState.POSTURE_BROKEN
-
-
-func is_stunned() -> bool:
-	return _state == AIState.STUNNED
-
-
-func can_be_backstabbed(attacker_pos: Vector2) -> bool:
-	if _state == AIState.DEAD:
-		return false
-	var to_attacker := Vector2(attacker_pos.x - global_position.x, (attacker_pos.y - global_position.y) * 2.0).normalized()
-	var fwd := Vector2(_facing.x, _facing.y * 2.0).normalized()
-	return fwd.dot(to_attacker) < -0.35 and not is_alerted
+	_windup_duration = 0.56
+	_reset_common_state(target_pos, Vector2(-1.0, 0.5).normalized())
 
 
 func _physics_process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	if _state == AIState.DEAD:
-		velocity = velocity.lerp(Vector2.ZERO, 8.0 * delta)
-		move_and_slide()
-		rig.set_pose("death", _facing, 1.0, 0.0, delta)
+		velocity = Vector2.ZERO
+		if rig != null:
+			rig.set_pose("death", _facing, 1.0, 0.0, delta)
 		return
 
-	if _posture_decay_delay > 0.0:
-		_posture_decay_delay -= delta
-	elif _state != AIState.POSTURE_BROKEN:
-		posture = maxf(0.0, posture - 10.0 * delta)
+	_tick_common_timers(delta)
 
-	if _stun_decay_delay > 0.0:
-		_stun_decay_delay -= delta
-	elif _state != AIState.STUNNED:
-		stun_buildup = maxf(0.0, stun_buildup - 12.0 * delta)
-
-	if _attack_cooldown > 0.0:
-		_attack_cooldown -= delta
-
-	match _state:
-		AIState.IDLE_PATROL:
-			_process_idle_patrol(delta)
-		AIState.CHASE:
-			_process_chase(delta)
-		AIState.STRAFE:
-			_process_strafe(delta)
-		AIState.WINDUP:
-			_process_windup(delta)
-		AIState.ATTACK_ACTIVE:
-			_process_attack_active(delta)
-		AIState.RECOVERY:
-			_process_recovery(delta)
-		AIState.STAGGER:
-			_state_timer -= delta
-			velocity = velocity.lerp(Vector2.ZERO, 10.0 * delta)
-			rig.set_pose("stagger", _facing, 0.0, 0.0, delta)
-			if _state_timer <= 0.0:
-				_state = AIState.CHASE
-		AIState.STUNNED:
-			_state_timer -= delta
-			velocity = velocity.lerp(Vector2.ZERO, 12.0 * delta)
-			rig.set_pose("stagger", _facing, 0.0, 0.0, delta)
-			if _state_timer <= 0.0:
-				_state = AIState.CHASE
-		AIState.POSTURE_BROKEN:
-			_state_timer -= delta
-			velocity = velocity.lerp(Vector2.ZERO, 12.0 * delta)
-			rig.set_pose("kneel", _facing, -1.0, 0.0, delta)
-			if _state_timer <= 0.0:
-				posture = MAX_POSTURE * 0.40
-				_state = AIState.CHASE
+	if not _process_disabled_states(delta):
+		match _state:
+			AIState.IDLE_PATROL:
+				_process_idle_patrol(delta)
+			AIState.CHASE:
+				_process_chase(delta)
+			AIState.STRAFE:
+				_process_strafe(delta)
+			AIState.GUARD:
+				_process_guard(delta)
+			AIState.WINDUP:
+				_process_windup(delta)
+			AIState.ATTACK_ACTIVE:
+				_process_attack_active(delta)
+			AIState.RECOVERY:
+				_process_recovery(delta)
 
 	move_and_slide()
 
@@ -185,7 +107,7 @@ func _process_idle_patrol(delta: float) -> void:
 func _can_see_player() -> bool:
 	if player_ref == null or not is_instance_valid(player_ref):
 		return false
-	if bool(player_ref.get("_state") == Player2D.State.DEAD):
+	if int(player_ref.get("_state")) == Player2D.State.DEAD:
 		return false
 	var dist := IsoMath.iso_distance(global_position, player_ref.global_position)
 	var player_stealth := bool(player_ref.get("is_stealth"))
@@ -200,7 +122,7 @@ func _can_see_player() -> bool:
 
 
 func _process_chase(delta: float) -> void:
-	if player_ref == null or not is_instance_valid(player_ref) or bool(player_ref.get("_state") == Player2D.State.DEAD):
+	if player_ref == null or not is_instance_valid(player_ref) or int(player_ref.get("_state")) == Player2D.State.DEAD:
 		_state = AIState.IDLE_PATROL
 		return
 
@@ -233,8 +155,27 @@ func _process_strafe(delta: float) -> void:
 
 	if _attack_cooldown <= 0.0 and dist <= 56.0:
 		_choose_and_start_attack(dist)
+	elif _def_cooldown <= 0.0 and dist <= 64.0 and _rng.randf() < 0.015:
+		_state = AIState.GUARD
+		_state_timer = 0.52
 	elif _state_timer <= 0.0 or dist > 68.0:
 		_state = AIState.CHASE
+
+
+func _process_guard(delta: float) -> void:
+	_state_timer -= delta
+	velocity = velocity.lerp(Vector2.ZERO, 9.0 * delta)
+	if player_ref != null and is_instance_valid(player_ref):
+		_facing = IsoMath.iso_dir_normalized(player_ref.global_position - global_position)
+	rig.set_pose("block", _facing, -1.0, -28.0, delta)
+	if _state_timer <= 0.0:
+		var dist := 999.0
+		if player_ref != null and is_instance_valid(player_ref):
+			dist = IsoMath.iso_distance(global_position, player_ref.global_position)
+		if _attack_cooldown <= 0.0 and dist <= 56.0:
+			_choose_and_start_attack(dist)
+		else:
+			_state = AIState.CHASE
 
 
 func _choose_and_start_attack(dist: float) -> void:
@@ -292,12 +233,12 @@ func _process_attack_active(delta: float) -> void:
 				_did_hit_this_swing = true
 				var dmg := 34.0 if _attack_kind == AttackKind.OVERHEAD_SLAM else 22.0
 				var pos_dmg := 38.0 if _attack_kind == AttackKind.OVERHEAD_SLAM else 24.0
-				var res: String = player_ref.call("receive_enemy_attack", dmg, pos_dmg, _facing)
+				var res: String = player_ref.call("receive_enemy_attack", dmg, pos_dmg, _facing, "", 0.0, self)
 				if res == "parried":
-					posture = minf(MAX_POSTURE, posture + 36.0)
+					posture = minf(max_posture, posture + 28.0)
 					_posture_decay_delay = 2.0
-					if posture >= MAX_POSTURE:
-						_trigger_posture_break()
+					if posture >= max_posture:
+						_trigger_posture_break(2.8)
 						return
 					_state = AIState.STAGGER
 					_state_timer = 0.42
@@ -335,57 +276,67 @@ func receive_attack(
 	if _state == AIState.DEAD:
 		return {"broken": false, "stun_procced": false}
 
+	var was_alerted := is_alerted
 	is_alerted = true
-	hp = maxf(0.0, hp - damage)
-	posture = minf(MAX_POSTURE, posture + posture_dmg)
-	_posture_decay_delay = 2.2
 
-	rig.trigger_hit_flash(0.11)
-	rig.spawn_hit_burst(Color(0.84, 0.22, 0.18), 10)
-	velocity = IsoMath.iso_move_velocity(push_dir, atk.knockback)
+	var fwd := Vector2(_facing.x, _facing.y * 2.0).normalized()
+	var to_atk := Vector2(-push_dir.x, -push_dir.y * 2.0).normalized()
+	var hit_from_front := fwd.dot(to_atk) >= -0.15
+	var in_hyperarmor := _state == AIState.WINDUP or _state == AIState.ATTACK_ACTIVE
 
-	if hp <= 0.0:
-		_die()
-		return {"broken": false, "stun_procced": false}
+	var can_guard_hit := (
+		was_alerted
+		and hit_from_front
+		and not in_hyperarmor
+		and not atk.is_riposte
+		and not atk.is_backstab
+		and _state != AIState.POSTURE_BROKEN
+		and _state != AIState.STUNNED
+		and _state != AIState.RECOVERY
+	)
 
-	if atk.is_riposte:
-		posture = 0.0
-		_state = AIState.STAGGER
-		_state_timer = 0.42
-		return {"broken": false, "stun_procced": false}
+	var guard_crushed := false
+	if can_guard_hit and (_state == AIState.GUARD or _def_cooldown <= 0.0):
+		if atk.is_heavy:
+			if _state == AIState.GUARD:
+				guard_crushed = true
+				_guard_hits = 0
+				_def_cooldown = 1.3
+		elif _state == AIState.GUARD or _rng.randf() < 0.65 or _state == AIState.STAGGER:
+			_state = AIState.GUARD
+			_state_timer = 0.58
+			_guard_hits += 1
+			_pressure_reset_timer = 2.0
 
-	var stun_procced := false
-	if stun_add > 0.0:
-		stun_buildup = minf(MAX_STUN, stun_buildup + stun_add)
-		_stun_decay_delay = 2.5
-		if stun_buildup >= MAX_STUN:
-			stun_buildup = 0.0
-			stun_procced = true
-			posture = minf(MAX_POSTURE, posture + 25.0)
-			rig.spawn_hit_burst(Color(0.98, 0.80, 0.28), 14)
+			if _guard_hits >= 3:
+				_guard_hits = 0
+				_def_cooldown = 1.6
+				posture = minf(max_posture, posture + posture_dmg * 0.20)
+				_posture_decay_delay = 2.2
+				velocity = Vector2.ZERO
+				rig.spawn_parry_sparks()
+				if posture >= max_posture:
+					_trigger_posture_break(2.8)
+					return {"broken": true, "stun_procced": false, "deflected": true}
+				_attack_kind = AttackKind.WIDE_CLEAVE
+				_windup_duration = 0.38
+				_did_hit_this_swing = false
+				_state = AIState.WINDUP
+				_state_timer = _windup_duration
+				if sfx:
+					sfx.play("enemy_windup", 0.10, -2.0)
+				return {"broken": false, "stun_procced": false, "deflected": true}
 
-	if posture >= MAX_POSTURE:
-		_trigger_posture_break()
-		return {"broken": true, "stun_procced": stun_procced}
+			return _apply_frontal_guard_block(damage, posture_dmg, stun_add, push_dir, atk, 2.2, 1.40)
 
-	if stun_procced:
-		_state = AIState.STUNNED
-		_state_timer = 1.40
-		return {"broken": false, "stun_procced": true}
-
-	if atk.is_heavy and _state != AIState.ATTACK_ACTIVE and _state != AIState.POSTURE_BROKEN:
-		_state = AIState.STAGGER
-		_state_timer = 0.28
-	return {"broken": false, "stun_procced": false}
-
-
-func _trigger_posture_break() -> void:
-	posture = MAX_POSTURE
-	_state = AIState.POSTURE_BROKEN
-	_state_timer = 2.8
-	rig.spawn_parry_sparks()
+	var allow_stag := (atk.is_heavy or guard_crushed) and not in_hyperarmor
+	return _apply_direct_damage_and_statuses(
+		damage, posture_dmg, stun_add, push_dir, atk,
+		guard_crushed, 2.2, 1.40, allow_stag,
+		0.46 if guard_crushed else 0.28
+	)
 
 
 func _die() -> void:
-	_state = AIState.DEAD
+	_disable_corpse_physics()
 	emit_signal("boss_died")

@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src_2d/enemy_mob_2d.gd" id="1_mkdse"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_3j7xd"]
+radius = 7.0
+
+[node name="EnemyMob" type="CharacterBody2D" unique_id=747244297]
+collision_layer = 4
+collision_mask = 3
+motion_mode = 1
+script = ExtResource("1_mkdse")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=742805760]
+position = Vector2(0, -2)
+shape = SubResource("CircleShape2D_3j7xd")

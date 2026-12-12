@@ -1,0 +1,45 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src_2d/world/world_interactable_2d.gd" id="1_bstpw"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/fog_gate.png" id="2_caj6l"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/fog_gate_n.png" id="3_p8jqk"]
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_3877v"]
+diffuse_texture = ExtResource("2_caj6l")
+normal_texture = ExtResource("3_p8jqk")
+texture_filter = 1
+
+[node name="BossFogGate" type="Node2D" unique_id=805033563]
+script = ExtResource("1_bstpw")
+kind = "fog_gate"
+interact_id = "fog"
+prompt_text = "[F] Войти в туман (Босс)"
+anim_frames = 4
+anim_fps = 7.0
+frame_size = Vector2i(64, 68)
+hide_on_triggered = true
+
+[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=1268172524]
+
+[node name="TileCol_0" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=2065835049]
+position = Vector2(-24, -12)
+polygon = PackedVector2Array(0, -8, 16, 0, 0, 8, -16, 0)
+
+[node name="TileCol_1" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=670788010]
+position = Vector2(-8, -4)
+polygon = PackedVector2Array(0, -8, 16, 0, 0, 8, -16, 0)
+
+[node name="TileCol_2" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=1266596500]
+position = Vector2(8, 4)
+polygon = PackedVector2Array(0, -8, 16, 0, 0, 8, -16, 0)
+
+[node name="TileCol_3" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=1233762452]
+position = Vector2(24, 12)
+polygon = PackedVector2Array(0, -8, 16, 0, 0, 8, -16, 0)
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1905235539]
+texture_filter = 1
+position = Vector2(0, -26)
+texture = SubResource("CanvasTexture_3877v")
+region_enabled = true
+region_rect = Rect2(0, 0, 64, 68)

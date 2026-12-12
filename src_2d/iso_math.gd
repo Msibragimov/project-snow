@@ -1,3 +1,4 @@
+@tool
 class_name IsoMath
 extends RefCounted
 
@@ -73,13 +74,4 @@ static func dir_to_8way(dir: Vector2) -> Dictionary:
 
 
 static func load_canvas_texture(diffuse_path: String, normal_path: String = "") -> CanvasTexture:
-	var ctex := CanvasTexture.new()
-	ctex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var diff := load(diffuse_path) as Texture2D
-	if diff != null:
-		ctex.diffuse_texture = diff
-	if normal_path != "" and ResourceLoader.exists(normal_path):
-		var norm := load(normal_path) as Texture2D
-		if norm != null:
-			ctex.normal_texture = norm
-	return ctex
+	return AssetCache2D.get_canvas_texture(diffuse_path, normal_path)

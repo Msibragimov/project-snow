@@ -1,0 +1,42 @@
+{
+  "name": "rune_stone",
+  "frame_w": 28,
+  "frame_h": 24,
+  "frames": 4,
+  "cols": 4,
+  "durations_ms": [
+    240,
+    240,
+    240,
+    240
+  ],
+  "tags": {
+    "glow": {
+      "from": 0,
+      "to": 3
+    }
+  },
+  "sockets": [
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    }
+  ],
+  "has_normal": true
+}

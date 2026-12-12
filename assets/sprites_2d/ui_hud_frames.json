@@ -1,0 +1,74 @@
+{
+  "name": "ui_hud_frames",
+  "frame_w": 64,
+  "frame_h": 64,
+  "frames": 6,
+  "cols": 6,
+  "durations_ms": [
+    1000,
+    1000,
+    1000,
+    1000,
+    1000,
+    1000
+  ],
+  "tags": {
+    "slot_weapon": {
+      "from": 0,
+      "to": 0
+    },
+    "slot_skill": {
+      "from": 1,
+      "to": 1
+    },
+    "slot_item": {
+      "from": 2,
+      "to": 2
+    },
+    "slot_item_active": {
+      "from": 3,
+      "to": 3
+    },
+    "ult_ring": {
+      "from": 4,
+      "to": 4
+    },
+    "ult_ring_ready": {
+      "from": 5,
+      "to": 5
+    }
+  },
+  "sockets": [
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    }
+  ],
+  "has_normal": false
+}

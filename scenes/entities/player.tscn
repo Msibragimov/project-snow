@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src_2d/player_2d.gd" id="1_08t41"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/light_radial_dither.png" id="2_1ie0h"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_42nxq"]
+radius = 7.0
+
+[node name="Player" type="CharacterBody2D" unique_id=543434411]
+collision_layer = 2
+collision_mask = 5
+motion_mode = 1
+script = ExtResource("1_08t41")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=742738918]
+position = Vector2(0, -2)
+shape = SubResource("CircleShape2D_42nxq")
+
+[node name="TorchLight" type="PointLight2D" parent="." unique_id=653680052]
+position = Vector2(0, -16)
+color = Color(1, 0.7, 0.36, 1)
+energy = 1.25
+shadow_enabled = true
+texture = ExtResource("2_1ie0h")
+texture_scale = 2.15

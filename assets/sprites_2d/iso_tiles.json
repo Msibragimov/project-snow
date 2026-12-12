@@ -2,9 +2,13 @@
   "name": "iso_tiles",
   "frame_w": 32,
   "frame_h": 16,
-  "frames": 6,
-  "cols": 6,
+  "frames": 10,
+  "cols": 10,
   "durations_ms": [
+    1000,
+    1000,
+    1000,
+    1000,
     1000,
     1000,
     1000,
@@ -36,9 +40,45 @@
     "ruin_border": {
       "from": 5,
       "to": 5
+    },
+    "ice_water": {
+      "from": 6,
+      "to": 6
+    },
+    "frozen_ice": {
+      "from": 7,
+      "to": 7
+    },
+    "wood_bridge": {
+      "from": 8,
+      "to": 8
+    },
+    "snow_path": {
+      "from": 9,
+      "to": 9
     }
   },
   "sockets": [
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
+    {
+      "hand_r": null,
+      "hand_l": null,
+      "behind": false
+    },
     {
       "hand_r": null,
       "hand_l": null,

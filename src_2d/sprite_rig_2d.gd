@@ -1,3 +1,4 @@
+@tool
 class_name SpriteRig2D
 extends Node2D
 
@@ -12,6 +13,10 @@ var slash_sprite: Sprite2D
 var _meta: Dictionary = {}
 var _weapons_meta: Dictionary = {}
 var _vfx_meta: Dictionary = {}
+var _armor_layers: Dictionary = {}
+var _last_full_tag: String = "idle_s"
+var _last_local_idx: int = 0
+var _last_flip_h: bool = false
 
 var _anim_base: String = "idle"
 var _facing: Vector2 = Vector2(0.0, 1.0)
@@ -25,6 +30,9 @@ var _slash_dur: float = 0.22
 
 var _flash_timer: float = 0.0
 var _empowered: bool = false
+var _counter_glow: bool = false
+var _ult_ready_aura: bool = false
+var _ult_ready_tint: Color = Color(1.0, 0.88, 0.46, 1.0)
 var _weapon_tag: String = "north_sword"
 var _offhand_tag: String = "north_shield"
 var _show_offhand: bool = true
@@ -32,15 +40,55 @@ var _show_offhand: bool = true
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(asset_name: String, is_enemy: bool = false) -> void:
+class ShockwaveRing2D extends Node2D:
+	var ring_color: Color = Color(0.75, 0.94, 1.0, 1.0)
+	var max_radius: float = 52.0
+	var duration: float = 0.30
+	var _t: float = 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= duration:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var u := clampf(_t / maxf(duration, 0.01), 0.0, 1.0)
+		var eased := 1.0 - pow(1.0 - u, 2.4)
+		var r := lerpf(6.0, max_radius, eased)
+		var alpha := (1.0 - u) * 0.92
+		var col := Color(ring_color.r, ring_color.g, ring_color.b, alpha)
+		# Isometric 2:1 flattened ellipse ring for authentic ground shockwave
+		var pts := PackedVector2Array()
+		var segs := 28
+		for i in range(segs + 1):
+			var ang := (float(i) / float(segs)) * TAU
+			pts.append(Vector2(cos(ang) * r, sin(ang) * r * 0.5))
+		draw_polyline(pts, col, 2.0, false)
+		if r > 12.0:
+			var inner_pts := PackedVector2Array()
+			var r2 := r * 0.72
+			var col2 := Color(1.0, 1.0, 1.0, alpha * 0.55)
+			for i in range(segs + 1):
+				var ang := (float(i) / float(segs)) * TAU
+				inner_pts.append(Vector2(cos(ang) * r2, sin(ang) * r2 * 0.5))
+			draw_polyline(inner_pts, col2, 1.0, false)
+
+
+func setup(asset_name: String, is_enemy: bool = false, default_weapon: String = "", default_offhand: String = "") -> void:
 	_rng.randomize()
 	_meta = _load_meta(asset_name)
 	_weapons_meta = _load_meta("weapons")
 	_vfx_meta = _load_meta("vfx_slashes")
 
+	for old_child in [body_sprite, weapon_sprite, offhand_sprite, slash_sprite]:
+		if old_child != null and is_instance_valid(old_child):
+			old_child.queue_free()
+
 	body_sprite = Sprite2D.new()
 	body_sprite.name = "Body"
-	body_sprite.texture = IsoMath.load_canvas_texture(
+	body_sprite.texture = AssetCache2D.get_canvas_texture(
 		SPRITE_DIR + asset_name + ".png",
 		SPRITE_DIR + asset_name + "_n.png"
 	)
@@ -53,7 +101,7 @@ func setup(asset_name: String, is_enemy: bool = false) -> void:
 
 	weapon_sprite = Sprite2D.new()
 	weapon_sprite.name = "Weapon"
-	weapon_sprite.texture = IsoMath.load_canvas_texture(
+	weapon_sprite.texture = AssetCache2D.get_canvas_texture(
 		SPRITE_DIR + "weapons.png",
 		SPRITE_DIR + "weapons_n.png"
 	)
@@ -73,7 +121,7 @@ func setup(asset_name: String, is_enemy: bool = false) -> void:
 
 	slash_sprite = Sprite2D.new()
 	slash_sprite.name = "SlashVfx"
-	slash_sprite.texture = load(SPRITE_DIR + "vfx_slashes.png") as Texture2D
+	slash_sprite.texture = AssetCache2D.get_texture(SPRITE_DIR + "vfx_slashes.png")
 	slash_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	slash_sprite.region_enabled = true
 	slash_sprite.centered = true
@@ -81,21 +129,82 @@ func setup(asset_name: String, is_enemy: bool = false) -> void:
 	slash_sprite.z_index = 4
 	add_child(slash_sprite)
 
-	if is_enemy:
+	if default_weapon != "":
+		equip_weapon(default_weapon, default_offhand)
+	elif is_enemy:
 		equip_weapon("enemy_greataxe", "")
 	else:
 		equip_weapon("north_sword", "north_shield")
 
 
 func _load_meta(asset_name: String) -> Dictionary:
-	var path := SPRITE_DIR + asset_name + ".json"
-	if not FileAccess.file_exists(path):
-		return {}
-	var txt := FileAccess.get_file_as_string(path)
-	var parsed: Variant = JSON.parse_string(txt)
-	if typeof(parsed) == TYPE_DICTIONARY:
-		return parsed as Dictionary
-	return {}
+	return AssetCache2D.get_sprite_meta(asset_name)
+
+
+func set_paperdoll_layer(slot_name: String, asset_name: String, z_offset: int = 0) -> void:
+	clear_paperdoll_layer(slot_name)
+	var meta := _load_meta(asset_name)
+	var tex_path := SPRITE_DIR + asset_name + ".png"
+	if meta.is_empty() or not FileAccess.file_exists(tex_path):
+		return
+	var spr := Sprite2D.new()
+	spr.name = "Armor_" + slot_name
+	spr.texture = IsoMath.load_canvas_texture(
+		tex_path,
+		SPRITE_DIR + asset_name + "_n.png"
+	)
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	spr.region_enabled = true
+	spr.centered = true
+	var fh := float(meta.get("frame_h", _meta.get("frame_h", 48)))
+	spr.position = Vector2(0.0, -(fh * 0.5 - FOOT_MARGIN))
+	spr.z_index = z_offset
+	add_child(spr)
+	if body_sprite != null and is_instance_valid(body_sprite):
+		move_child(spr, mini(get_child_count() - 1, body_sprite.get_index() + 1))
+	_armor_layers[slot_name] = {"sprite": spr, "meta": meta}
+	_sync_paperdoll_layers(_last_full_tag, _last_local_idx, _last_flip_h)
+
+
+func clear_paperdoll_layer(slot_name: String) -> void:
+	if not _armor_layers.has(slot_name):
+		return
+	var entry: Dictionary = _armor_layers[slot_name]
+	var spr: Variant = entry.get("sprite", null)
+	if spr is Node and is_instance_valid(spr):
+		(spr as Node).queue_free()
+	_armor_layers.erase(slot_name)
+
+
+func _sync_paperdoll_layers(full_tag: String, local_offset: int, flip_h: bool) -> void:
+	for slot_key in _armor_layers.keys():
+		var entry: Dictionary = _armor_layers[slot_key]
+		var spr: Sprite2D = entry.get("sprite", null) as Sprite2D
+		var meta: Dictionary = entry.get("meta", {})
+		if spr == null or not is_instance_valid(spr) or meta.is_empty():
+			continue
+		var l_tags: Dictionary = meta.get("tags", {})
+		var use_tag := full_tag
+		if not l_tags.has(use_tag):
+			var parts := full_tag.split("_")
+			var fallback_dir := parts[parts.size() - 1] if parts.size() > 0 else "s"
+			use_tag = "idle_%s" % fallback_dir
+		if not l_tags.has(use_tag):
+			spr.visible = false
+			continue
+		var lt_info: Dictionary = l_tags[use_tag]
+		var lf_from := int(lt_info["from"])
+		var lf_to := int(lt_info["to"])
+		var l_count := maxi(1, lf_to - lf_from + 1)
+		var l_idx := lf_from + posmod(maxi(0, local_offset), l_count)
+		var l_fw := int(meta.get("frame_w", 48))
+		var l_fh := int(meta.get("frame_h", 48))
+		var l_cols := maxi(1, int(meta.get("cols", 17)))
+		var l_col := l_idx % l_cols
+		var l_row := l_idx / l_cols
+		spr.region_rect = Rect2(l_col * l_fw, l_row * l_fh, l_fw, l_fh)
+		spr.flip_h = flip_h
+		spr.visible = true
 
 
 func equip_weapon(weapon_tag: String, offhand_tag: String = "") -> void:
@@ -190,10 +299,14 @@ func set_pose(
 	var row := _frame_idx / cols
 	body_sprite.region_rect = Rect2(col * fw, row * fh, fw, fh)
 	body_sprite.flip_h = flip_h
+	_last_full_tag = full_tag
+	_last_local_idx = _frame_idx - f_from
+	_last_flip_h = flip_h
+	_sync_paperdoll_layers(full_tag, _last_local_idx, flip_h)
 
 	# Position weapons on parsed hand sockets
 	var sockets: Array = _meta.get("sockets", [])
-	var hide_weapons := anim_base == "death" or anim_base == "dodge"
+	var hide_weapons := anim_base == "death" or anim_base == "dodge" or anim_base == "meditate" or anim_base == "use_item"
 	weapon_sprite.visible = not hide_weapons
 	offhand_sprite.visible = _show_offhand and not hide_weapons
 
@@ -299,6 +412,11 @@ func trigger_hit_flash(duration: float = 0.11) -> void:
 	_flash_timer = maxf(_flash_timer, duration)
 	if body_sprite != null:
 		body_sprite.modulate = Color(2.2, 1.4, 1.4, 1.0)
+	for slot_key in _armor_layers.keys():
+		var entry: Dictionary = _armor_layers[slot_key]
+		var spr: Sprite2D = entry.get("sprite", null) as Sprite2D
+		if spr != null and is_instance_valid(spr):
+			spr.modulate = Color(2.2, 1.4, 1.4, 1.0)
 
 
 func set_empowered_glow(active: bool) -> void:
@@ -307,11 +425,64 @@ func set_empowered_glow(active: bool) -> void:
 		_restore_tint()
 
 
+func set_counter_window_glow(active: bool) -> void:
+	_counter_glow = active
+	if _flash_timer <= 0.0:
+		_restore_tint()
+
+
+func set_ultimate_ready_aura(active: bool, tint: Color = Color(1.0, 0.88, 0.46, 1.0)) -> void:
+	_ult_ready_aura = active
+	_ult_ready_tint = tint
+	if _flash_timer <= 0.0:
+		_restore_tint()
+
+
 func _restore_tint() -> void:
+	var body_col := Color.WHITE
+	if _counter_glow:
+		body_col = Color(1.12, 1.24, 1.32, 1.0)
+	elif _ult_ready_aura:
+		body_col = Color(
+			lerpf(1.0, _ult_ready_tint.r * 1.15, 0.22),
+			lerpf(1.0, _ult_ready_tint.g * 1.15, 0.22),
+			lerpf(1.0, _ult_ready_tint.b * 1.15, 0.22),
+			1.0
+		)
 	if body_sprite != null:
-		body_sprite.modulate = Color.WHITE
+		body_sprite.modulate = body_col
+	for slot_key in _armor_layers.keys():
+		var entry: Dictionary = _armor_layers[slot_key]
+		var spr: Sprite2D = entry.get("sprite", null) as Sprite2D
+		if spr != null and is_instance_valid(spr):
+			spr.modulate = body_col
 	if weapon_sprite != null:
-		weapon_sprite.modulate = Color(1.35, 1.25, 0.85, 1.0) if _empowered else Color.WHITE
+		if _counter_glow:
+			weapon_sprite.modulate = Color(0.85, 1.55, 1.65, 1.0)
+		elif _ult_ready_aura:
+			weapon_sprite.modulate = Color(_ult_ready_tint.r * 1.35, _ult_ready_tint.g * 1.35, _ult_ready_tint.b * 1.35, 1.0)
+		elif _empowered:
+			weapon_sprite.modulate = Color(1.35, 1.25, 0.85, 1.0)
+		else:
+			weapon_sprite.modulate = Color.WHITE
+
+
+func spawn_shockwave_ring(col: Color, max_radius: float = 52.0, duration: float = 0.30) -> void:
+	var ring := ShockwaveRing2D.new()
+	ring.ring_color = col
+	ring.max_radius = max_radius
+	ring.duration = duration
+	ring.position = Vector2(0.0, -4.0)
+	ring.z_index = 5
+	add_child(ring)
+
+
+func spawn_perfect_dodge_vfx() -> void:
+	_spawn_pixel_burst(Color(0.58, 0.94, 1.0), 14, 72.0, Vector2(0.0, -14.0))
+	spawn_shockwave_ring(Color(0.62, 0.95, 1.0), 34.0, 0.22)
+	_flash_timer = maxf(_flash_timer, 0.10)
+	if body_sprite != null:
+		body_sprite.modulate = Color(1.4, 2.0, 2.3, 0.92)
 
 
 func spawn_parry_sparks() -> void:

@@ -1,0 +1,41 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src_2d/world/world_interactable_2d.gd" id="1_3mjuf"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/npc_merchant.png" id="2_44fpp"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/npc_merchant_n.png" id="3_a0bi5"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/light_radial_dither.png" id="4_3wgvi"]
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_meaqd"]
+diffuse_texture = ExtResource("2_44fpp")
+normal_texture = ExtResource("3_a0bi5")
+texture_filter = 1
+
+[node name="NpcMerchant" type="Node2D" unique_id=1037849563]
+script = ExtResource("1_3mjuf")
+kind = "merchant"
+interact_id = "merchant"
+prompt_text = "[F] Странник (Торговец)"
+anim_frames = 4
+anim_fps = 3.8
+frame_size = Vector2i(48, 48)
+flicker_light_base = 1.15
+flicker_light_amp = 0.1
+
+[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=1304998101]
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=1032122824]
+polygon = PackedVector2Array(0, -5, 9, 0, 0, 5, -9, 0)
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=2113419689]
+texture_filter = 1
+position = Vector2(0, -18)
+texture = SubResource("CanvasTexture_meaqd")
+region_enabled = true
+region_rect = Rect2(0, 0, 48, 48)
+
+[node name="PointLight2D" type="PointLight2D" parent="." unique_id=211442904]
+position = Vector2(8, -14)
+color = Color(1, 0.72, 0.34, 1)
+energy = 1.15
+texture = ExtResource("4_3wgvi")
+texture_scale = 1.45
