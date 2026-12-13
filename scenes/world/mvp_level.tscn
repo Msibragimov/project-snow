@@ -1,22 +1,17 @@
-[gd_scene format=4]
+[gd_scene format=4 uid="uid://botn5adepm4mi"]
 
-[ext_resource type="Script" path="res://src_2d/arena_2d.gd" id="1_ftpga"]
+[ext_resource type="Script" uid="uid://y3w8ovohneh5" path="res://src_2d/arena_2d.gd" id="1_ftpga"]
 [ext_resource type="TileSet" path="res://assets/tilesets/iso_ground_tileset.tres" id="2_x8jnc"]
 [ext_resource type="PackedScene" path="res://scenes/entities/player.tscn" id="3_nsbk8"]
-[ext_resource type="Script" path="res://src_2d/player_2d.gd" id="4_kcws1"]
 [ext_resource type="PackedScene" path="res://scenes/entities/enemy_ash_knight.tscn" id="5_07h67"]
-[ext_resource type="Script" path="res://src_2d/enemy_knight_2d.gd" id="6_d353f"]
 [ext_resource type="PackedScene" path="res://scenes/entities/enemy_mob.tscn" id="7_ym1on"]
-[ext_resource type="Script" path="res://src_2d/enemy_mob_2d.gd" id="8_76coi"]
 [ext_resource type="PackedScene" path="res://scenes/props/ash_altar.tscn" id="9_0uocb"]
-[ext_resource type="Script" path="res://src_2d/world/world_interactable_2d.gd" id="10_v644o"]
 [ext_resource type="PackedScene" path="res://scenes/props/npc_merchant.tscn" id="11_77bjo"]
 [ext_resource type="PackedScene" path="res://scenes/props/shortcut_gate.tscn" id="12_7dg0t"]
 [ext_resource type="PackedScene" path="res://scenes/props/shortcut_lever.tscn" id="13_sbwdg"]
 [ext_resource type="PackedScene" path="res://scenes/props/relic_chest.tscn" id="14_235q7"]
 [ext_resource type="PackedScene" path="res://scenes/props/boss_fog_gate.tscn" id="15_jmjh1"]
 [ext_resource type="PackedScene" path="res://scenes/props/brazier.tscn" id="16_cbbwn"]
-[ext_resource type="Script" path="res://src_2d/world/brazier_2d.gd" id="17_j1uco"]
 [ext_resource type="PackedScene" path="res://scenes/props/ruin_pillar.tscn" id="18_6ahbd"]
 [ext_resource type="PackedScene" path="res://scenes/props/snow_rock.tscn" id="19_11eao"]
 [ext_resource type="PackedScene" path="res://scenes/props/ruin_wall.tscn" id="20_vslga"]
@@ -57,351 +52,207 @@ position = Vector2(-69, -134)
 [node name="YSortRoot" type="Node2D" parent="." unique_id=1162033764]
 y_sort_enabled = true
 
-[node name="Player" type="CharacterBody2D" parent="YSortRoot" unique_id=543434411 instance=ExtResource("3_nsbk8")]
+[node name="Player" parent="YSortRoot" unique_id=543434411 instance=ExtResource("3_nsbk8")]
 position = Vector2(-416, 0)
-collision_layer = 2
-collision_mask = 5
-motion_mode = 1
-script = ExtResource("4_kcws1")
 
-[node name="EnemyAshKnight" type="CharacterBody2D" parent="YSortRoot" unique_id=675283104 instance=ExtResource("5_07h67")]
+[node name="EnemyAshKnight" parent="YSortRoot" unique_id=675283104 instance=ExtResource("5_07h67")]
 position = Vector2(-16, -216)
-collision_layer = 4
-collision_mask = 3
-motion_mode = 1
-script = ExtResource("6_d353f")
-max_hp = 240.0
-max_posture = 125.0
-gold_reward = 150
 
-[node name="Mob_Z1_Footman" type="CharacterBody2D" parent="YSortRoot" unique_id=747244297 instance=ExtResource("7_ym1on")]
+[node name="Mob_Z1_Footman" parent="YSortRoot" unique_id=747244297 instance=ExtResource("7_ym1on")]
 position = Vector2(-88, 188)
-collision_layer = 4
-collision_mask = 3
-motion_mode = 1
-script = ExtResource("8_76coi")
 
-[node name="Mob_Z1_Crossbow" type="CharacterBody2D" parent="YSortRoot" unique_id=2037093583 instance=ExtResource("7_ym1on")]
-position = Vector2(120, 188)
-collision_layer = 4
-collision_mask = 3
-motion_mode = 1
-script = ExtResource("8_76coi")
+[node name="Mob_Z1_Crossbow" parent="YSortRoot" unique_id=2037093583 instance=ExtResource("7_ym1on")]
+position = Vector2(55, 113)
 archetype = "crossbow"
+max_hp = 65.0
+max_posture = 62.0
+gold_reward = 30
 
-[node name="Mob_Z2_Stalker" type="CharacterBody2D" parent="YSortRoot" unique_id=1358238206 instance=ExtResource("7_ym1on")]
+[node name="Mob_Z2_Stalker" parent="YSortRoot" unique_id=1358238206 instance=ExtResource("7_ym1on")]
 position = Vector2(352, 32)
-collision_layer = 4
-collision_mask = 3
-motion_mode = 1
-script = ExtResource("8_76coi")
 archetype = "stalker"
+max_hp = 75.0
+max_posture = 68.0
+gold_reward = 35
 
-[node name="Mob_Z2_Footman" type="CharacterBody2D" parent="YSortRoot" unique_id=2114401866 instance=ExtResource("7_ym1on")]
+[node name="Mob_Z2_Footman" parent="YSortRoot" unique_id=2114401866 instance=ExtResource("7_ym1on")]
 position = Vector2(328, -52)
-collision_layer = 4
-collision_mask = 3
-motion_mode = 1
-script = ExtResource("8_76coi")
 
-[node name="AshAltar" type="Node2D" parent="YSortRoot" unique_id=626198772 instance=ExtResource("9_0uocb")]
+[node name="AshAltar" parent="YSortRoot" unique_id=626198772 instance=ExtResource("9_0uocb")]
 position = Vector2(-352, 0)
-script = ExtResource("10_v644o")
-kind = "bonfire"
-interact_id = "bonfire"
-prompt_text = "[F] Костёр Пепла"
-anim_frames = 4
-anim_fps = 7.5
-frame_size = Vector2i(48, 56)
-flicker_light_base = 2.05
-flicker_light_amp = 0.14
 
-[node name="NpcMerchant" type="Node2D" parent="YSortRoot" unique_id=1037849563 instance=ExtResource("11_77bjo")]
+[node name="NpcMerchant" parent="YSortRoot" unique_id=1037849563 instance=ExtResource("11_77bjo")]
 position = Vector2(-368, -40)
-script = ExtResource("10_v644o")
-kind = "merchant"
-interact_id = "merchant"
-prompt_text = "[F] Странник (Торговец)"
-anim_frames = 4
-anim_fps = 3.8
-frame_size = Vector2i(48, 48)
-flicker_light_base = 1.15
-flicker_light_amp = 0.1
 
-[node name="ShortcutGate" type="Node2D" parent="YSortRoot" unique_id=713463234 instance=ExtResource("12_7dg0t")]
+[node name="ShortcutGate" parent="YSortRoot" unique_id=713463234 instance=ExtResource("12_7dg0t")]
 position = Vector2(-216, -60)
-script = ExtResource("10_v644o")
-kind = "shortcut_gate"
-interact_id = "gate"
-prompt_text = "[F] Осмотреть решётку"
-frame_size = Vector2i(64, 64)
 
-[node name="ShortcutLever" type="Node2D" parent="YSortRoot" unique_id=261971824 instance=ExtResource("13_sbwdg")]
+[node name="ShortcutLever" parent="YSortRoot" unique_id=261971824 instance=ExtResource("13_sbwdg")]
 position = Vector2(-144, -56)
-script = ExtResource("10_v644o")
-kind = "lever"
-interact_id = "lever"
-prompt_text = "[F] Дёрнуть рычаг"
-frame_size = Vector2i(24, 32)
 
-[node name="RelicChest" type="Node2D" parent="YSortRoot" unique_id=849429794 instance=ExtResource("14_235q7")]
+[node name="RelicChest" parent="YSortRoot" unique_id=849429794 instance=ExtResource("14_235q7")]
 position = Vector2(496, 8)
-script = ExtResource("10_v644o")
-kind = "chest"
-interact_id = "relic_chest"
-prompt_text = "[F] Открыть сундук"
-grants_relic = true
-loot_gold = 45
-loot_ash_resin = 2
-anim_frames = 2
-anim_fps = 2.8
-frame_size = Vector2i(36, 36)
-triggered_frame_index = 2
 
-[node name="BossFogGate" type="Node2D" parent="YSortRoot" unique_id=805033563 instance=ExtResource("15_jmjh1")]
+[node name="BossFogGate" parent="YSortRoot" unique_id=805033563 instance=ExtResource("15_jmjh1")]
 position = Vector2(-104, -116)
-script = ExtResource("10_v644o")
-kind = "fog_gate"
-interact_id = "fog"
-prompt_text = "[F] Войти в туман (Босс)"
-anim_frames = 4
-anim_fps = 7.0
-frame_size = Vector2i(64, 68)
-hide_on_triggered = true
 
-[node name="Brazier_01" type="StaticBody2D" parent="YSortRoot" unique_id=89958273 instance=ExtResource("16_cbbwn")]
+[node name="Brazier_01" parent="YSortRoot" unique_id=89958273 instance=ExtResource("16_cbbwn")]
 position = Vector2(-352, -64)
-script = ExtResource("17_j1uco")
 
-[node name="Brazier_02" type="StaticBody2D" parent="YSortRoot" unique_id=460828092 instance=ExtResource("16_cbbwn")]
+[node name="Brazier_02" parent="YSortRoot" unique_id=460828092 instance=ExtResource("16_cbbwn")]
 position = Vector2(-352, 64)
-script = ExtResource("17_j1uco")
 
-[node name="Brazier_03" type="StaticBody2D" parent="YSortRoot" unique_id=1889608757 instance=ExtResource("16_cbbwn")]
+[node name="Brazier_03" parent="YSortRoot" unique_id=1889608757 instance=ExtResource("16_cbbwn")]
 position = Vector2(0, 96)
-script = ExtResource("17_j1uco")
 
-[node name="Brazier_04" type="StaticBody2D" parent="YSortRoot" unique_id=887407220 instance=ExtResource("16_cbbwn")]
+[node name="Brazier_04" parent="YSortRoot" unique_id=887407220 instance=ExtResource("16_cbbwn")]
 position = Vector2(16, 248)
-script = ExtResource("17_j1uco")
 
-[node name="Brazier_05" type="StaticBody2D" parent="YSortRoot" unique_id=102463737 instance=ExtResource("16_cbbwn")]
+[node name="Brazier_05" parent="YSortRoot" unique_id=102463737 instance=ExtResource("16_cbbwn")]
 position = Vector2(80, 88)
-script = ExtResource("17_j1uco")
 
-[node name="Brazier_06" type="StaticBody2D" parent="YSortRoot" unique_id=1285750673 instance=ExtResource("16_cbbwn")]
+[node name="Brazier_06" parent="YSortRoot" unique_id=1285750673 instance=ExtResource("16_cbbwn")]
 position = Vector2(256, 80)
-script = ExtResource("17_j1uco")
 
-[node name="Brazier_07" type="StaticBody2D" parent="YSortRoot" unique_id=1570789899 instance=ExtResource("16_cbbwn")]
+[node name="Brazier_07" parent="YSortRoot" unique_id=1570789899 instance=ExtResource("16_cbbwn")]
 position = Vector2(192, 0)
-script = ExtResource("17_j1uco")
 
-[node name="Brazier_08" type="StaticBody2D" parent="YSortRoot" unique_id=1220528278 instance=ExtResource("16_cbbwn")]
+[node name="Brazier_08" parent="YSortRoot" unique_id=1220528278 instance=ExtResource("16_cbbwn")]
 position = Vector2(464, 24)
-script = ExtResource("17_j1uco")
 
-[node name="Brazier_09" type="StaticBody2D" parent="YSortRoot" unique_id=539622764 instance=ExtResource("16_cbbwn")]
+[node name="Brazier_09" parent="YSortRoot" unique_id=539622764 instance=ExtResource("16_cbbwn")]
 position = Vector2(-112, -56)
-script = ExtResource("17_j1uco")
 
-[node name="Brazier_10" type="StaticBody2D" parent="YSortRoot" unique_id=1852718044 instance=ExtResource("16_cbbwn")]
+[node name="Brazier_10" parent="YSortRoot" unique_id=1852718044 instance=ExtResource("16_cbbwn")]
 position = Vector2(-160, -208)
-script = ExtResource("17_j1uco")
 
-[node name="Brazier_11" type="StaticBody2D" parent="YSortRoot" unique_id=1986461874 instance=ExtResource("16_cbbwn")]
+[node name="Brazier_11" parent="YSortRoot" unique_id=1986461874 instance=ExtResource("16_cbbwn")]
 position = Vector2(-32, -272)
-script = ExtResource("17_j1uco")
 
-[node name="Brazier_12" type="StaticBody2D" parent="YSortRoot" unique_id=994406874 instance=ExtResource("16_cbbwn")]
+[node name="Brazier_12" parent="YSortRoot" unique_id=994406874 instance=ExtResource("16_cbbwn")]
 position = Vector2(96, -208)
-script = ExtResource("17_j1uco")
 
-[node name="RuinPillar_01" type="StaticBody2D" parent="YSortRoot" unique_id=1057837925 instance=ExtResource("18_6ahbd")]
+[node name="RuinPillar_01" parent="YSortRoot" unique_id=1057837925 instance=ExtResource("18_6ahbd")]
 position = Vector2(-496, -8)
-collision_mask = 0
 
-[node name="RuinPillar_02" type="StaticBody2D" parent="YSortRoot" unique_id=1481759392 instance=ExtResource("18_6ahbd")]
+[node name="RuinPillar_02" parent="YSortRoot" unique_id=1481759392 instance=ExtResource("18_6ahbd")]
 position = Vector2(352, 0)
-collision_mask = 0
 
-[node name="RuinPillar_03" type="StaticBody2D" parent="YSortRoot" unique_id=296858781 instance=ExtResource("18_6ahbd")]
+[node name="RuinPillar_03" parent="YSortRoot" unique_id=296858781 instance=ExtResource("18_6ahbd")]
 position = Vector2(448, 0)
-collision_mask = 0
 
-[node name="RuinPillar_04" type="StaticBody2D" parent="YSortRoot" unique_id=1612945417 instance=ExtResource("18_6ahbd")]
+[node name="RuinPillar_04" parent="YSortRoot" unique_id=1612945417 instance=ExtResource("18_6ahbd")]
 position = Vector2(-112, -232)
-collision_mask = 0
 
-[node name="RuinPillar_05" type="StaticBody2D" parent="YSortRoot" unique_id=1081434902 instance=ExtResource("18_6ahbd")]
+[node name="RuinPillar_05" parent="YSortRoot" unique_id=1081434902 instance=ExtResource("18_6ahbd")]
 position = Vector2(16, -168)
-collision_mask = 0
 
-[node name="SnowRock_01" type="StaticBody2D" parent="YSortRoot" unique_id=2033896537 instance=ExtResource("19_11eao")]
+[node name="SnowRock_01" parent="YSortRoot" unique_id=2033896537 instance=ExtResource("19_11eao")]
 position = Vector2(-80, 152)
-collision_mask = 0
 
-[node name="SnowRock_02" type="StaticBody2D" parent="YSortRoot" unique_id=905989606 instance=ExtResource("19_11eao")]
+[node name="SnowRock_02" parent="YSortRoot" unique_id=905989606 instance=ExtResource("19_11eao")]
 position = Vector2(-32, 208)
-collision_mask = 0
 
-[node name="RuinWall_01" type="StaticBody2D" parent="YSortRoot" unique_id=857565601 instance=ExtResource("20_vslga")]
+[node name="RuinWall_01" parent="YSortRoot" unique_id=857565601 instance=ExtResource("20_vslga")]
 position = Vector2(-464, -72)
-collision_mask = 0
 
-[node name="RuinWall_02" type="StaticBody2D" parent="YSortRoot" unique_id=597950786 instance=ExtResource("20_vslga")]
+[node name="RuinWall_02" parent="YSortRoot" unique_id=597950786 instance=ExtResource("20_vslga")]
 position = Vector2(-544, -32)
-collision_mask = 0
 
-[node name="RuinWall_03" type="StaticBody2D" parent="YSortRoot" unique_id=125451380 instance=ExtResource("20_vslga")]
+[node name="RuinWall_03" parent="YSortRoot" unique_id=125451380 instance=ExtResource("20_vslga")]
 position = Vector2(-160, 32)
-collision_mask = 0
 
-[node name="RuinWall_04" type="StaticBody2D" parent="YSortRoot" unique_id=1936920137 instance=ExtResource("20_vslga")]
+[node name="RuinWall_04" parent="YSortRoot" unique_id=1936920137 instance=ExtResource("20_vslga")]
 position = Vector2(-64, 80)
-collision_mask = 0
 
-[node name="RuinWall_05" type="StaticBody2D" parent="YSortRoot" unique_id=967393161 instance=ExtResource("20_vslga")]
+[node name="RuinWall_05" parent="YSortRoot" unique_id=967393161 instance=ExtResource("20_vslga")]
 position = Vector2(144, 232)
-collision_mask = 0
 
-[node name="RuinWall_06" type="StaticBody2D" parent="YSortRoot" unique_id=1600827243 instance=ExtResource("20_vslga")]
+[node name="RuinWall_06" parent="YSortRoot" unique_id=1600827243 instance=ExtResource("20_vslga")]
 position = Vector2(464, 72)
-collision_mask = 0
 
-[node name="RuinWall_07" type="StaticBody2D" parent="YSortRoot" unique_id=73895534 instance=ExtResource("20_vslga")]
+[node name="RuinWall_07" parent="YSortRoot" unique_id=73895534 instance=ExtResource("20_vslga")]
 position = Vector2(96, -160)
-collision_mask = 0
 
-[node name="RuinWall_08" type="StaticBody2D" parent="YSortRoot" unique_id=1332009204 instance=ExtResource("20_vslga")]
+[node name="RuinWall_08" parent="YSortRoot" unique_id=1332009204 instance=ExtResource("20_vslga")]
 position = Vector2(-160, -272)
-collision_mask = 0
 
-[node name="SnowPine_01" type="StaticBody2D" parent="YSortRoot" unique_id=1503134547 instance=ExtResource("21_e1t2r")]
+[node name="SnowPine_01" parent="YSortRoot" unique_id=1503134547 instance=ExtResource("21_e1t2r")]
 position = Vector2(-416, -112)
-collision_mask = 0
 
-[node name="SnowPine_02" type="StaticBody2D" parent="YSortRoot" unique_id=2140670216 instance=ExtResource("21_e1t2r")]
+[node name="SnowPine_02" parent="YSortRoot" unique_id=2140670216 instance=ExtResource("21_e1t2r")]
 position = Vector2(-512, 64)
-collision_mask = 0
 
-[node name="SnowPine_03" type="StaticBody2D" parent="YSortRoot" unique_id=182836960 instance=ExtResource("21_e1t2r")]
+[node name="SnowPine_03" parent="YSortRoot" unique_id=182836960 instance=ExtResource("21_e1t2r")]
 position = Vector2(-400, 120)
-collision_mask = 0
 
-[node name="SnowPine_04" type="StaticBody2D" parent="YSortRoot" unique_id=1747583344 instance=ExtResource("21_e1t2r")]
+[node name="SnowPine_04" parent="YSortRoot" unique_id=1747583344 instance=ExtResource("21_e1t2r")]
 position = Vector2(-224, 208)
-collision_mask = 0
 
-[node name="SnowPine_05" type="StaticBody2D" parent="YSortRoot" unique_id=1666392533 instance=ExtResource("21_e1t2r")]
+[node name="SnowPine_05" parent="YSortRoot" unique_id=1666392533 instance=ExtResource("21_e1t2r")]
 position = Vector2(-96, 272)
-collision_mask = 0
 
-[node name="SnowPine_06" type="StaticBody2D" parent="YSortRoot" unique_id=422419744 instance=ExtResource("21_e1t2r")]
+[node name="SnowPine_06" parent="YSortRoot" unique_id=422419744 instance=ExtResource("21_e1t2r")]
 position = Vector2(96, 272)
-collision_mask = 0
 
-[node name="SnowPine_07" type="StaticBody2D" parent="YSortRoot" unique_id=1699737731 instance=ExtResource("21_e1t2r")]
+[node name="SnowPine_07" parent="YSortRoot" unique_id=1699737731 instance=ExtResource("21_e1t2r")]
 position = Vector2(240, 200)
-collision_mask = 0
 
-[node name="SnowPine_08" type="StaticBody2D" parent="YSortRoot" unique_id=2127425479 instance=ExtResource("21_e1t2r")]
+[node name="SnowPine_08" parent="YSortRoot" unique_id=2127425479 instance=ExtResource("21_e1t2r")]
 position = Vector2(416, 112)
-collision_mask = 0
 
-[node name="SnowPine_09" type="StaticBody2D" parent="YSortRoot" unique_id=1164838698 instance=ExtResource("21_e1t2r")]
+[node name="SnowPine_09" parent="YSortRoot" unique_id=1164838698 instance=ExtResource("21_e1t2r")]
 position = Vector2(576, -32)
-collision_mask = 0
 
-[node name="SnowPine_10" type="StaticBody2D" parent="YSortRoot" unique_id=1764656894 instance=ExtResource("21_e1t2r")]
+[node name="SnowPine_10" parent="YSortRoot" unique_id=1764656894 instance=ExtResource("21_e1t2r")]
 position = Vector2(416, -112)
-collision_mask = 0
 
-[node name="SnowPine_11" type="StaticBody2D" parent="YSortRoot" unique_id=757250576 instance=ExtResource("21_e1t2r")]
+[node name="SnowPine_11" parent="YSortRoot" unique_id=757250576 instance=ExtResource("21_e1t2r")]
 position = Vector2(112, -280)
-collision_mask = 0
 
-[node name="SnowPine_12" type="StaticBody2D" parent="YSortRoot" unique_id=594824636 instance=ExtResource("21_e1t2r")]
+[node name="SnowPine_12" parent="YSortRoot" unique_id=594824636 instance=ExtResource("21_e1t2r")]
 position = Vector2(-96, -304)
-collision_mask = 0
 
-[node name="RuneStone_01" type="Node2D" parent="YSortRoot" unique_id=460737727 instance=ExtResource("22_7ldmf")]
+[node name="RuneStone_01" parent="YSortRoot" unique_id=460737727 instance=ExtResource("22_7ldmf")]
 position = Vector2(-384, 32)
-script = ExtResource("10_v644o")
 interact_id = "r1"
-prompt_text = "[F] Прочесть руну"
 rune_text = "Руна Потока: Идеальный уворот [Пробел] или парирование [ПКМ] → [ЛКМ] для Контратаки и заряда Ядра ОК!"
-anim_frames = 4
-anim_fps = 3.5
-frame_size = Vector2i(28, 24)
 
-[node name="RuneStone_02" type="Node2D" parent="YSortRoot" unique_id=348577888 instance=ExtResource("22_7ldmf")]
+[node name="RuneStone_02" parent="YSortRoot" unique_id=348577888 instance=ExtResource("22_7ldmf")]
 position = Vector2(-288, 32)
-script = ExtResource("10_v644o")
 interact_id = "r2"
-prompt_text = "[F] Прочесть руну"
 rune_text = "Руна Ядер: 100% Ядра ОК открывает Ультимейт [ПКМ+ЛКМ]. На 0 ОК жди стана и Растерянности — не сиди в глухом блоке!"
-anim_frames = 4
-anim_fps = 3.5
-frame_size = Vector2i(28, 24)
 
-[node name="RuneStone_03" type="Node2D" parent="YSortRoot" unique_id=2017211850 instance=ExtResource("22_7ldmf")]
+[node name="RuneStone_03" parent="YSortRoot" unique_id=2017211850 instance=ExtResource("22_7ldmf")]
 position = Vector2(-96, 128)
-script = ExtResource("10_v644o")
 interact_id = "r3"
-prompt_text = "[F] Прочесть руну"
 rune_text = "Руна Брода: Ледяная вода копит Обморожение. Прячься от арбалета за валунами или лови болт идеальным уворотом."
-anim_frames = 4
-anim_fps = 3.5
-frame_size = Vector2i(28, 24)
 
-[node name="RuneStone_04" type="Node2D" parent="YSortRoot" unique_id=706417674 instance=ExtResource("22_7ldmf")]
+[node name="RuneStone_04" parent="YSortRoot" unique_id=706417674 instance=ExtResource("22_7ldmf")]
 position = Vector2(-112, -56)
-script = ExtResource("10_v644o")
 interact_id = "r4"
-prompt_text = "[F] Прочесть руну"
 rune_text = "Руна Пути: Дёрни рычаг [F], чтобы открыть решётку-шорткат обратно к Костру Пепла."
-anim_frames = 4
-anim_fps = 3.5
-frame_size = Vector2i(28, 24)
 
-[node name="RuneStone_05" type="Node2D" parent="YSortRoot" unique_id=1393771841 instance=ExtResource("22_7ldmf")]
+[node name="RuneStone_05" parent="YSortRoot" unique_id=1393771841 instance=ExtResource("22_7ldmf")]
 position = Vector2(-160, -112)
-script = ExtResource("10_v644o")
 interact_id = "r5"
-prompt_text = "[F] Прочесть руну"
 rune_text = "Руна Стража: За туманом ждёт Страж Пепла. Найди Реликвию в руинах Зоны 2, чтобы пробудить стихийный Ультимейт."
-anim_frames = 4
-anim_fps = 3.5
-frame_size = Vector2i(28, 24)
 
-[node name="Loot_Z1_Body" type="Node2D" parent="YSortRoot" unique_id=1862022257 instance=ExtResource("23_wowcp")]
+[node name="Loot_Z1_Body" parent="YSortRoot" unique_id=1862022257 instance=ExtResource("23_wowcp")]
 position = Vector2(16, 248)
-script = ExtResource("10_v644o")
-kind = "loot_drop"
 interact_id = "loot_z1"
 prompt_text = "[F] Обыскать тело (Паёк, Оленина, Золото)"
 loot_gold = 25
 loot_meat = 1
 loot_ration = 1
-anim_frames = 4
-anim_fps = 5.0
-frame_size = Vector2i(24, 28)
-hide_on_triggered = true
 
-[node name="Loot_Z2_Supplies" type="Node2D" parent="YSortRoot" unique_id=777474517 instance=ExtResource("23_wowcp")]
+[node name="Loot_Z2_Supplies" parent="YSortRoot" unique_id=777474517 instance=ExtResource("23_wowcp")]
 position = Vector2(336, 72)
-script = ExtResource("10_v644o")
-kind = "loot_drop"
 interact_id = "loot_z2"
 prompt_text = "[F] Подобрать припасы (Травы ×2, Антидот)"
 loot_gold = 20
 loot_herb = 2
 loot_antidote = 1
-anim_frames = 4
-anim_fps = 5.0
-frame_size = Vector2i(24, 28)
-hide_on_triggered = true
 
 [node name="FallingSnow" type="CPUParticles2D" parent="." unique_id=2096715030]
 z_index = 20

@@ -1,7 +1,7 @@
-[gd_resource type="TileSet" format=3]
+[gd_resource type="TileSet" format=3 uid="uid://cvrlv6a7u6ijl"]
 
-[ext_resource type="Texture2D" path="res://assets/sprites_2d/iso_tiles.png" id="1_kc50a"]
-[ext_resource type="Texture2D" path="res://assets/sprites_2d/iso_tiles_n.png" id="2_r50px"]
+[ext_resource type="Texture2D" uid="uid://cxi0yar6h4d4y" path="res://assets/sprites_2d/iso_tiles.png" id="1_kc50a"]
+[ext_resource type="Texture2D" uid="uid://daiaih78kx1jk" path="res://assets/sprites_2d/iso_tiles_n.png" id="2_r50px"]
 
 [sub_resource type="CanvasTexture" id="CanvasTexture_g32ir"]
 diffuse_texture = ExtResource("1_kc50a")
