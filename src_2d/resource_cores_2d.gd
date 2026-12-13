@@ -1,7 +1,7 @@
 class_name ResourceCores2D
 extends RefCounted
 
-const BONFIRE_CORE_FLOOR_RATIO: float = 0.55
+const BONFIRE_CORE_FLOOR_RATIO: float = 0.50
 const STAMINA_TO_CORE_DIVISOR: float = 28.0
 const TOXICITY_DECAY_PER_SEC: float = 8.5
 const STATUS_DECAY_PER_SEC: float = 12.0
@@ -10,7 +10,8 @@ const FOCUS_DEPLETED_CLEAR_THRESHOLD: float = 14.0
 
 var max_hp: float = 100.0
 var hp: float = 100.0
-var hp_core: float = 55.0
+var hp_core_capacity_mult: float = 2.0
+var hp_core: float = 100.0
 var hp_core_gold: float = 0.0
 
 var max_stamina: float = 100.0
@@ -46,6 +47,7 @@ var poison_active_timer: float = 0.0
 var frost_resist_timer: float = 0.0
 var antidote_immune_timer: float = 0.0
 var oil_buff_timer: float = 0.0
+var candy_buff_timer: float = 0.0
 
 # Progression & Economy
 var gold: int = 40
@@ -77,6 +79,8 @@ func _init_belt_items() -> void:
 			"id": "bandage",
 			"name": "Перевязка",
 			"icon": "item_bandage",
+			"category": "consumable",
+			"desc": "Переливает до 45 ОЗ из Ядра ОЗ в шкалу (HoT 4.5с) и останавливает Кровотечение. Обновляется у Костра.",
 			"charges": 3,
 			"start_charges": 3,
 			"max_charges": 3,
@@ -89,6 +93,8 @@ func _init_belt_items() -> void:
 			"id": "focus_salt",
 			"name": "Соль ОК",
 			"icon": "item_focus_salt",
+			"category": "consumable",
+			"desc": "Восполняет шкалу ОК из Ядра ОК (до 45 ед. за 3с) или даёт +25 ОК при пустом Ядре.",
 			"charges": 1,
 			"start_charges": 1,
 			"max_charges": 2,
@@ -101,6 +107,8 @@ func _init_belt_items() -> void:
 			"id": "antidote",
 			"name": "Антидот",
 			"icon": "item_antidote",
+			"category": "consumable",
+			"desc": "Мгновенно снимает Яд и Обморожение и даёт иммунитет к ним на 15 сек.",
 			"charges": 1,
 			"start_charges": 1,
 			"max_charges": 2,
@@ -113,6 +121,8 @@ func _init_belt_items() -> void:
 			"id": "ash_resin",
 			"name": "Смола Пепла",
 			"icon": "item_ash_resin",
+			"category": "consumable",
+			"desc": "Покрывает клинок пламенем на 30 сек: +20% к урону базовых атак.",
 			"charges": 1,
 			"start_charges": 1,
 			"max_charges": 2,
@@ -125,6 +135,8 @@ func _init_belt_items() -> void:
 			"id": "ration",
 			"name": "Вяленый паёк",
 			"icon": "item_ration",
+			"category": "consumable",
+			"desc": "Только вне боя. Восстанавливает +35% к Ядрам ОЗ и Стамины и +25% к Ядру ОК (до 75%).",
 			"charges": 2,
 			"start_charges": 2,
 			"max_charges": 3,
@@ -132,6 +144,34 @@ func _init_belt_items() -> void:
 			"cast_time": 2.5,
 			"combat_allowed": false,
 			"tint": Color(0.92, 0.78, 0.40),
+		},
+		{
+			"id": "north_candy",
+			"name": "Северный леденец",
+			"icon": "item_north_candy",
+			"category": "consumable",
+			"desc": "Можно в бою. +30% к Ядру Стамины и +25% к урону и урону по Стойке на 25 сек.",
+			"charges": 0,
+			"start_charges": 0,
+			"max_charges": 3,
+			"auto_refill": false,
+			"cast_time": 1.0,
+			"combat_allowed": true,
+			"tint": Color(0.56, 0.92, 1.0),
+		},
+		{
+			"id": "smoked_venison",
+			"name": "Копчёная оленина",
+			"icon": "meal_venison",
+			"category": "consumable",
+			"desc": "Только вне боя. Восполняет +65% Ядер ОЗ и Стамины + Золотой буфер ОЗ (+40).",
+			"charges": 0,
+			"start_charges": 0,
+			"max_charges": 2,
+			"auto_refill": false,
+			"cast_time": 2.6,
+			"combat_allowed": false,
+			"tint": Color(0.96, 0.72, 0.34),
 		},
 	]
 	quick_slots = DEFAULT_QUICK_SLOTS.duplicate()
@@ -143,8 +183,8 @@ func reset_fresh() -> void:
 	stamina = max_stamina
 	focus = max_focus
 
-	hp_core = max_hp * BONFIRE_CORE_FLOOR_RATIO
-	stamina_core = max_stamina * BONFIRE_CORE_FLOOR_RATIO
+	hp_core = get_core_max("hp") * BONFIRE_CORE_FLOOR_RATIO
+	stamina_core = get_core_max("stamina") * BONFIRE_CORE_FLOOR_RATIO
 	focus_core = 0.0
 	hp_core_gold = 0.0
 	stamina_core_gold = 0.0
@@ -163,13 +203,20 @@ func reset_fresh() -> void:
 	meat_count = 1
 	herb_count = 1
 	relic_unlocked = false
-	stash = {"focus_salt": 0, "antidote": 0, "ash_resin": 0, "ration": 0}
+	stash = {
+		"focus_salt": 0,
+		"antidote": 0,
+		"ash_resin": 0,
+		"ration": 0,
+		"north_candy": 0,
+		"smoked_venison": 0,
+	}
 
 	clear_statuses_and_buffs(true)
 	quick_slots = DEFAULT_QUICK_SLOTS.duplicate()
 	belt_index = 0
 	for item in belt_items:
-		item["charges"] = int(item.get("start_charges", 1))
+		item["charges"] = int(item.get("start_charges", 0))
 
 
 func clear_statuses_and_buffs(clear_oil_and_food: bool = false) -> void:
@@ -187,6 +234,18 @@ func clear_statuses_and_buffs(clear_oil_and_food: bool = false) -> void:
 		frost_resist_timer = 0.0
 		antidote_immune_timer = 0.0
 		oil_buff_timer = 0.0
+		candy_buff_timer = 0.0
+
+
+func get_core_max(kind: String) -> float:
+	match kind:
+		"hp":
+			return max_hp * hp_core_capacity_mult
+		"stamina":
+			return max_stamina
+		"focus":
+			return max_focus
+	return 100.0
 
 
 func get_core_value(kind: String) -> float:
@@ -212,14 +271,7 @@ func get_core_gold(kind: String) -> float:
 
 
 func get_core_ratio(kind: String) -> float:
-	match kind:
-		"hp":
-			return clampf(hp_core / maxf(max_hp, 1.0), 0.0, 1.0)
-		"stamina":
-			return clampf(stamina_core / maxf(max_stamina, 1.0), 0.0, 1.0)
-		"focus":
-			return clampf(focus_core / maxf(max_focus, 1.0), 0.0, 1.0)
-	return 0.0
+	return clampf(get_core_value(kind) / maxf(get_core_max(kind), 1.0), 0.0, 1.0)
 
 
 func drain_core(kind: String, amount: float) -> float:
@@ -328,9 +380,11 @@ func consume_ultimate_core() -> bool:
 	if not is_ultimate_ready():
 		return false
 	focus_core = 0.0
-	focus = max_focus
-	is_focus_depleted = false
 	return true
+
+
+func get_candy_damage_mult() -> float:
+	return 1.25 if candy_buff_timer > 0.0 else 1.0
 
 
 func get_block_stamina_mult() -> float:
@@ -377,6 +431,8 @@ func tick(delta: float, in_combat: bool, is_casting_focus: bool) -> Dictionary:
 		antidote_immune_timer = maxf(0.0, antidote_immune_timer - delta)
 	if oil_buff_timer > 0.0:
 		oil_buff_timer = maxf(0.0, oil_buff_timer - delta)
+	if candy_buff_timer > 0.0:
+		candy_buff_timer = maxf(0.0, candy_buff_timer - delta)
 
 	if frost_active_timer > 0.0:
 		frost_active_timer = maxf(0.0, frost_active_timer - delta)
@@ -425,23 +481,8 @@ func tick(delta: float, in_combat: bool, is_casting_focus: bool) -> Dictionary:
 			focus_hot_remaining = maxf(0.0, focus_hot_remaining - step_f)
 
 	if not in_combat and hp > 0.0:
-		if hp < max_hp and hp_hot_remaining <= 0.0 and (hp_core + hp_core_gold) > 0.0:
-			var flow_hp := minf(7.0 * delta, max_hp - hp)
-			var pulled_hp := drain_core("hp", flow_hp)
-			hp = minf(max_hp, hp + pulled_hp)
 		if focus < max_focus and focus_hot_remaining <= 0.0:
-			if not is_ultimate_ready() and (focus_core + focus_core_gold) > 1.0:
-				var flow_f := minf(3.5 * delta, max_focus - focus)
-				var pulled_f := drain_core("focus", flow_f)
-				focus = minf(max_focus, focus + pulled_f)
-			else:
-				focus = minf(max_focus, focus + 2.5 * delta)
-	elif in_combat and hp > 0.0:
-		if not is_casting_focus and _focus_cast_pause_timer <= 0.0 and focus < max_focus and focus_hot_remaining <= 0.0:
-			if not is_ultimate_ready() and (focus_core + focus_core_gold) > 5.0:
-				var trickle := minf(1.2 * delta, max_focus - focus)
-				var pulled_c := drain_core("focus", trickle)
-				focus = minf(max_focus, focus + pulled_c)
+			focus = minf(max_focus, focus + 2.5 * delta)
 
 	if is_focus_depleted and focus >= FOCUS_DEPLETED_CLEAR_THRESHOLD:
 		is_focus_depleted = false
@@ -548,10 +589,30 @@ func cycle_belt(dir: int) -> Dictionary:
 	return get_active_belt_item()
 
 
+func get_item_total_count(item_id: String) -> int:
+	var item := get_item_by_id(item_id)
+	if item.is_empty():
+		return 0
+	return int(item.get("charges", 0)) + int(stash.get(item_id, 0))
+
+
+func can_start_item_by_id(item_id: String, in_combat: bool) -> Dictionary:
+	var item := get_item_by_id(item_id)
+	if item.is_empty():
+		return {"ok": false, "reason": "Пустая ячейка пояса (настрой в Инвентаре Esc)", "item": item}
+	var total := int(item.get("charges", 0)) + int(stash.get(item_id, 0))
+	if total <= 0:
+		return {"ok": false, "reason": "Нет зарядов: %s" % str(item.get("name", "")), "item": item}
+	var combat_allowed := bool(item.get("combat_allowed", true))
+	if in_combat and not combat_allowed:
+		return {"ok": false, "reason": "Нельзя есть в бою", "item": item}
+	return {"ok": true, "reason": "", "item": item}
+
+
 func can_start_belt_item(in_combat: bool) -> Dictionary:
 	var item := get_active_belt_item()
 	if item.is_empty():
-		return {"ok": false, "reason": "Пустая ячейка пояса (настрой в Паузе Esc)", "item": item}
+		return {"ok": false, "reason": "Пустая ячейка пояса (настрой в Инвентаре Esc)", "item": item}
 	var charges := int(item.get("charges", 0))
 	if charges <= 0:
 		return {"ok": false, "reason": "Нет зарядов: %s" % str(item.get("name", "")), "item": item}
@@ -570,12 +631,16 @@ func commit_belt_item(item_id: String, in_combat: bool) -> Dictionary:
 	if target_item.is_empty():
 		return {"ok": false, "msg": "", "toxicity_procced": false}
 	var charges := int(target_item.get("charges", 0))
-	if charges <= 0:
+	var stored := int(stash.get(item_id, 0))
+	if charges <= 0 and stored <= 0:
 		return {"ok": false, "msg": "Нет зарядов", "toxicity_procced": false}
 	if in_combat and not bool(target_item.get("combat_allowed", true)):
 		return {"ok": false, "msg": "Нельзя есть в бою", "toxicity_procced": false}
 
-	target_item["charges"] = charges - 1
+	if charges > 0:
+		target_item["charges"] = charges - 1
+	else:
+		stash[item_id] = stored - 1
 	var msg := ""
 	var tox_proc := false
 
@@ -620,11 +685,26 @@ func commit_belt_item(item_id: String, in_combat: bool) -> Dictionary:
 			oil_buff_timer = 30.0
 			msg = "Смола Пепла: клинок воспламенён (30с)"
 		"ration":
-			hp_core = minf(max_hp, hp_core + max_hp * 0.35)
-			stamina_core = minf(max_stamina, stamina_core + max_stamina * 0.35)
-			if focus_core < max_focus * 0.75:
-				focus_core = minf(max_focus * 0.75, focus_core + max_focus * 0.25)
-			msg = "Вяленый паёк: Ядра HP/Стам +35%, Ядро ОК (до 75%)"
+			var max_hp_c := get_core_max("hp")
+			var max_st_c := get_core_max("stamina")
+			var max_fo_c := get_core_max("focus")
+			hp_core = minf(max_hp_c, hp_core + max_hp_c * 0.35)
+			stamina_core = minf(max_st_c, stamina_core + max_st_c * 0.35)
+			if focus_core < max_fo_c * 0.75:
+				focus_core = minf(max_fo_c * 0.75, focus_core + max_fo_c * 0.25)
+			msg = "Вяленый паёк: Ядра ОЗ/Стам +35%, Ядро ОК (до 75%)"
+		"north_candy":
+			var max_st := get_core_max("stamina")
+			stamina_core = minf(max_st, stamina_core + max_st * 0.30)
+			candy_buff_timer = 25.0
+			msg = "Северный леденец: Ядро Стам +30%, +25% урона/стойки (25с)"
+		"smoked_venison":
+			var max_hpc := get_core_max("hp")
+			var max_stc := get_core_max("stamina")
+			hp_core = minf(max_hpc, hp_core + max_hpc * 0.65)
+			stamina_core = minf(max_stc, stamina_core + max_stc * 0.65)
+			hp_core_gold = maxf(hp_core_gold, 40.0)
+			msg = "Копчёная оленина: Ядра ОЗ/Стам +65% + Золотой буфер ОЗ"
 
 	return {"ok": true, "msg": msg, "toxicity_procced": tox_proc}
 
@@ -662,34 +742,10 @@ func rest_at_bonfire() -> void:
 	is_focus_depleted = false
 	focus_break_cooldown = 0.0
 
-	hp_core = maxf(hp_core, max_hp * BONFIRE_CORE_FLOOR_RATIO)
-	stamina_core = maxf(stamina_core, max_stamina * BONFIRE_CORE_FLOOR_RATIO)
+	hp_core = maxf(hp_core, get_core_max("hp") * BONFIRE_CORE_FLOOR_RATIO)
+	stamina_core = maxf(stamina_core, get_core_max("stamina") * BONFIRE_CORE_FLOOR_RATIO)
+	focus_core = maxf(focus_core, get_core_max("focus") * BONFIRE_CORE_FLOOR_RATIO)
 	_refill_belt_from_stash()
-
-
-func eat_bonfire_meal(meal_id: String) -> Dictionary:
-	match meal_id:
-		"venison":
-			if meat_count < 1:
-				return {"ok": false, "msg": "Не хватает Сырой оленины (1 шт.)"}
-			meat_count -= 1
-			hp_core = max_hp
-			stamina_core = max_stamina
-			hp_core_gold = maxf(hp_core_gold, 45.0)
-			return {"ok": true, "msg": "Жареная оленина: Ядра HP/Стам 100% + Золотое Ядро HP"}
-		"stew":
-			if meat_count < 1 or herb_count < 1:
-				return {"ok": false, "msg": "Нужно: Оленина (1) и Северные травы (1)"}
-			meat_count -= 1
-			herb_count -= 1
-			hp_core = max_hp
-			stamina_core = max_stamina
-			focus_core = maxf(focus_core, max_focus * 0.50)
-			stamina_core_gold = maxf(stamina_core_gold, 45.0)
-			focus_core_gold = maxf(focus_core_gold, 45.0)
-			frost_resist_timer = 180.0
-			return {"ok": true, "msg": "Северная похлёбка: Ядра HP/Стам 100% + Золотой буфер ОК (+20% набора)"}
-	return {"ok": false, "msg": "Неизвестное блюдо"}
 
 
 func add_loot(rewards: Dictionary) -> String:
@@ -728,12 +784,12 @@ func add_loot(rewards: Dictionary) -> String:
 
 func get_merchant_catalog() -> Array[Dictionary]:
 	return [
-		{"id": "meat", "name": "Сырая оленина", "price": 20, "icon": "ing_meat", "desc": "Ингредиент для жарки у Костра"},
-		{"id": "herb", "name": "Северные травы", "price": 15, "icon": "ing_herb", "desc": "Ингредиент для Северной похлёбки"},
-		{"id": "ration", "name": "Вяленый паёк", "price": 25, "icon": "item_ration", "desc": "+35% ко всем Ядрам (вне боя)"},
-		{"id": "focus_salt", "name": "Соль Концентрации", "price": 30, "icon": "item_focus_salt", "desc": "Восстанавливает ОК из Ядра"},
-		{"id": "antidote", "name": "Северный антидот", "price": 25, "icon": "item_antidote", "desc": "Снимает Яд и Обморожение"},
-		{"id": "ash_resin", "name": "Смола Пепла", "price": 30, "icon": "item_ash_resin", "desc": "+20% огненного урона клинку (30с)"},
+		{"id": "north_candy", "name": "Северный леденец", "price": 30, "icon": "item_north_candy", "desc": "Можно в бою: +30% Ядро Стам, +25% урона/стойки (25с)"},
+		{"id": "smoked_venison", "name": "Копчёная оленина", "price": 35, "icon": "meal_venison", "desc": "Вне боя: +65% Ядра ОЗ/Стам + Золотой буфер ОЗ"},
+		{"id": "ration", "name": "Вяленый паёк", "price": 25, "icon": "item_ration", "desc": "Вне боя: +35% к Ядрам ОЗ/Стам и +25% Ядро ОК"},
+		{"id": "focus_salt", "name": "Соль Концентрации", "price": 30, "icon": "item_focus_salt", "desc": "Восстанавливает шкалу ОК из Ядра ОК"},
+		{"id": "antidote", "name": "Северный антидот", "price": 25, "icon": "item_antidote", "desc": "Снимает Яд и Обморожение (+иммунитет 15с)"},
+		{"id": "ash_resin", "name": "Смола Пепла", "price": 30, "icon": "item_ash_resin", "desc": "+20% урона клинку на 30с"},
 	]
 
 
@@ -760,8 +816,8 @@ func on_death_reset_cores() -> void:
 	hp_core_gold = 0.0
 	stamina_core_gold = 0.0
 	focus_core_gold = 0.0
-	hp_core = max_hp * BONFIRE_CORE_FLOOR_RATIO
-	stamina_core = max_stamina * BONFIRE_CORE_FLOOR_RATIO
+	hp_core = get_core_max("hp") * BONFIRE_CORE_FLOOR_RATIO
+	stamina_core = get_core_max("stamina") * BONFIRE_CORE_FLOOR_RATIO
 	focus_core = 0.0
 	focus_break_cooldown = 0.0
 	is_focus_depleted = false

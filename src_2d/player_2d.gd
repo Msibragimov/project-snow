@@ -119,6 +119,8 @@ var _item_committed: bool = false
 
 var _buffered_action: String = ""
 var _buffer_timer: float = 0.0
+var _ui_input_lock_timer: float = 0.0
+var _wait_attack_release: bool = false
 
 
 func _ready() -> void:
@@ -423,54 +425,33 @@ func apply_environment_frost(delta: float) -> void:
 		emit_signal("toast_requested", "ОБМОРОЖЕНИЕ (-25% скорость, +20% физ. урон)", Color(0.45, 0.85, 1.0))
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if Engine.is_editor_hint() or _state == State.DEAD:
+func lock_combat_input(duration: float = 0.20) -> void:
+	_ui_input_lock_timer = maxf(_ui_input_lock_timer, duration)
+	_wait_attack_release = Input.is_action_pressed("attack_primary")
+	_attack_btn_down = false
+	_buffered_action = ""
+	_buffer_timer = 0.0
+	if _state == State.CHARGING_HEAVY:
+		_state = State.LOCOMOTION
+
+
+func handle_mouse_wheel(button_index: int, shift_down: bool) -> void:
+	if Engine.is_editor_hint() or _state == State.DEAD or is_resting:
 		return
-
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-			var shift_down := mb.shift_pressed or Input.is_action_pressed("sprint")
-			if shift_down:
-				if _state == State.LOCOMOTION:
-					_cycle_weapon(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
-				get_viewport().set_input_as_handled()
-				return
-			if mb.button_index == MOUSE_BUTTON_WHEEL_UP and not q_skills.is_empty():
-				q_skill_index = (q_skill_index + 1) % q_skills.size()
-				if sfx:
-					sfx.play("ui_click", 0.05, -8.0)
-				emit_signal("skills_changed")
-				get_viewport().set_input_as_handled()
-				return
-			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and not e_skills.is_empty():
-				e_skill_index = (e_skill_index + 1) % e_skills.size()
-				if sfx:
-					sfx.play("ui_click", 0.05, -8.0)
-				emit_signal("skills_changed")
-				get_viewport().set_input_as_handled()
-				return
-
-	if event.is_action_pressed("weapon_1"):
+	if shift_down:
 		if _state == State.LOCOMOTION:
-			equip_weapon("north_sword")
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("weapon_2"):
-		if _state == State.LOCOMOTION:
-			equip_weapon("ash_greataxe")
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("belt_prev"):
-		cores.cycle_belt(-1)
+			_cycle_weapon(1 if button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+		return
+	if button_index == MOUSE_BUTTON_WHEEL_UP and not q_skills.is_empty():
+		q_skill_index = (q_skill_index + 1) % q_skills.size()
 		if sfx:
 			sfx.play("ui_click", 0.05, -8.0)
-		emit_signal("belt_changed")
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("belt_next"):
-		cores.cycle_belt(1)
+		emit_signal("skills_changed")
+	elif button_index == MOUSE_BUTTON_WHEEL_DOWN and not e_skills.is_empty():
+		e_skill_index = (e_skill_index + 1) % e_skills.size()
 		if sfx:
 			sfx.play("ui_click", 0.05, -8.0)
-		emit_signal("belt_changed")
-		get_viewport().set_input_as_handled()
+		emit_signal("skills_changed")
 
 
 func _physics_process(delta: float) -> void:
@@ -480,15 +461,31 @@ func _physics_process(delta: float) -> void:
 	if torch_light != null:
 		torch_light.energy = 1.22 + sin(_torch_time * 9.0) * 0.08 + cos(_torch_time * 15.0) * 0.05
 
+	if _ui_input_lock_timer > 0.0:
+		_ui_input_lock_timer = maxf(0.0, _ui_input_lock_timer - delta)
+	if _wait_attack_release and not Input.is_action_pressed("attack_primary"):
+		_wait_attack_release = false
+
 	if _state == State.DEAD:
 		velocity = velocity.lerp(Vector2.ZERO, 8.0 * delta)
 		move_and_slide()
 		rig.set_pose("death", _facing, 1.0, 0.0, delta)
 		return
 
+	if is_resting:
+		velocity = Vector2.ZERO
+		is_blocking = false
+		_attack_btn_down = false
+		_buffered_action = ""
+		_buffer_timer = 0.0
+		if rig != null:
+			rig.set_pose("meditate", _facing, 0.0, 0.0, delta)
+		return
+
 	_update_timers(delta)
 	_handle_lock_on_input()
 	_validate_or_retarget_lock_on()
+	_poll_belt_and_weapon_hotkeys()
 
 	var is_casting_focus := (_state == State.ATTACK_WINDUP or _state == State.ATTACK_ACTIVE) and (_is_skill_attack or _is_ultimate_attack)
 	var core_tick := cores.tick(delta, in_combat, is_casting_focus)
@@ -641,14 +638,33 @@ func _handle_lock_on_input() -> void:
 			lock_on_target = _find_nearest_living_enemy(260.0)
 
 
+func _poll_belt_and_weapon_hotkeys() -> void:
+	if Input.is_action_just_pressed("weapon_1"):
+		if _state == State.LOCOMOTION:
+			equip_weapon("north_sword")
+	elif Input.is_action_just_pressed("weapon_2"):
+		if _state == State.LOCOMOTION:
+			equip_weapon("ash_greataxe")
+	elif Input.is_action_just_pressed("belt_prev"):
+		cores.cycle_belt(-1)
+		if sfx:
+			sfx.play("ui_click", 0.05, -8.0)
+		emit_signal("belt_changed")
+	elif Input.is_action_just_pressed("belt_next"):
+		cores.cycle_belt(1)
+		if sfx:
+			sfx.play("ui_click", 0.05, -8.0)
+		emit_signal("belt_changed")
+
+
 func _get_aim_direction() -> Vector2:
 	if lock_on_target != null and is_instance_valid(lock_on_target) and not bool(lock_on_target.call("is_dead")):
 		var d := lock_on_target.global_position - global_position
 		if d.length_squared() > 1.0:
-			return IsoMath.iso_dir_normalized(d)
+			return d.normalized()
 	var to_mouse := aim_screen_pos - (global_position + Vector2(0.0, -14.0))
 	if to_mouse.length_squared() > 9.0:
-		return IsoMath.iso_dir_normalized(to_mouse)
+		return to_mouse.normalized()
 	return _facing
 
 
@@ -697,69 +713,74 @@ func _open_counter_window(kind: String, attacker: Node2D) -> void:
 
 
 func _process_locomotion(delta: float, move_input: Vector2) -> void:
+	var combat_locked := _ui_input_lock_timer > 0.0 or _wait_attack_release
+
 	if Input.is_action_just_pressed("stealth_toggle"):
 		is_stealth = not is_stealth
 
-	if Input.is_action_just_pressed("block_parry"):
-		_parry_window_timer = PARRY_WINDOW
-		is_stealth = false
-		emit_signal("combat_activity")
-	is_blocking = Input.is_action_pressed("block_parry") and cores.stamina > 4.0
-	if is_blocking:
-		is_stealth = false
+	if not combat_locked:
+		if Input.is_action_just_pressed("block_parry"):
+			_parry_window_timer = PARRY_WINDOW
+			is_stealth = false
+			emit_signal("combat_activity")
+		is_blocking = Input.is_action_pressed("block_parry") and cores.stamina > 4.0
+		if is_blocking:
+			is_stealth = false
 
-	if Input.is_action_just_pressed("dodge") and cores.stamina >= 16.0:
-		_start_roll(move_input)
-		return
-
-	if Input.is_action_just_pressed("use_belt"):
-		if _try_start_belt_item():
+		if Input.is_action_just_pressed("dodge") and cores.stamina >= 16.0:
+			_start_roll(move_input)
 			return
 
-	if Input.is_action_just_pressed("skill_q"):
-		if _try_start_skill(get_active_q_skill(), false):
-			return
-
-	if Input.is_action_just_pressed("skill_e"):
-		if _try_start_skill(get_active_e_skill(), true):
-			return
-
-	if Input.is_action_just_pressed("attack_primary"):
-		is_stealth = false
-		# Sekiro Combat Art / Ultimate input: Hold RMB + Press LMB when Focus Core is 100%
-		if Input.is_action_pressed("block_parry") and cores.is_ultimate_ready():
-			if _try_start_ultimate():
+		if Input.is_action_just_pressed("use_belt"):
+			if _try_start_belt_item():
 				return
-		if _try_context_finisher():
-			return
-		# Counter-Attack window (Perfect Dodge or Perfect Parry -> LMB)
-		if _counter_window_timer > 0.0:
-			_start_counter_attack()
-			return
-		# Holding RMB when Ultimate is not ready: allow Guard Counter only right after blocking a hit
-		if Input.is_action_pressed("block_parry"):
+
+		if Input.is_action_just_pressed("skill_q"):
+			if _try_start_skill(get_active_q_skill(), false):
+				return
+
+		if Input.is_action_just_pressed("skill_e"):
+			if _try_start_skill(get_active_e_skill(), true):
+				return
+
+		if Input.is_action_just_pressed("attack_primary"):
+			is_stealth = false
+			# Sekiro Combat Art / Ultimate input: Hold RMB + Press LMB when Focus Core is 100%
+			if Input.is_action_pressed("block_parry") and cores.is_ultimate_ready():
+				if _try_start_ultimate():
+					return
+			if _try_context_finisher():
+				return
+			# Counter-Attack window (Perfect Dodge or Perfect Parry -> LMB)
+			if _counter_window_timer > 0.0:
+				_start_counter_attack()
+				return
+			# Holding RMB when Ultimate is not ready: allow Guard Counter only right after blocking a hit
+			if Input.is_action_pressed("block_parry"):
+				if _block_counter_timer > 0.0:
+					_block_counter_timer = 0.0
+					_start_attack(current_weapon.guard_counter, current_weapon.guard_counter_stamina, false)
+					return
+				if _ult_hint_cooldown <= 0.0:
+					_ult_hint_cooldown = 1.2
+					var pct := int(round(cores.get_core_ratio("focus") * 100.0))
+					emit_signal("toast_requested", "Ультимейт [ПКМ+ЛКМ]: Ядро ОК %d%% / 100%%" % pct, Color(0.56, 0.84, 0.98))
+					if sfx:
+						sfx.play("ui_click", 0.04, -6.0)
+				return
 			if _block_counter_timer > 0.0:
 				_block_counter_timer = 0.0
 				_start_attack(current_weapon.guard_counter, current_weapon.guard_counter_stamina, false)
 				return
-			if _ult_hint_cooldown <= 0.0:
-				_ult_hint_cooldown = 1.2
-				var pct := int(round(cores.get_core_ratio("focus") * 100.0))
-				emit_signal("toast_requested", "Ультимейт [ПКМ+ЛКМ]: Ядро ОК %d%% / 100%%" % pct, Color(0.56, 0.84, 0.98))
-				if sfx:
-					sfx.play("ui_click", 0.04, -6.0)
+			if Input.is_action_pressed("sprint") and move_input.length_squared() > 0.1:
+				_start_attack(current_weapon.dash_attack, current_weapon.dash_stamina, false)
+				return
+			_attack_btn_down = true
+			_attack_hold_time = 0.0
+			_state = State.CHARGING_HEAVY
 			return
-		if _block_counter_timer > 0.0:
-			_block_counter_timer = 0.0
-			_start_attack(current_weapon.guard_counter, current_weapon.guard_counter_stamina, false)
-			return
-		if Input.is_action_pressed("sprint") and move_input.length_squared() > 0.1:
-			_start_attack(current_weapon.dash_attack, current_weapon.dash_stamina, false)
-			return
-		_attack_btn_down = true
-		_attack_hold_time = 0.0
-		_state = State.CHARGING_HEAVY
-		return
+	else:
+		is_blocking = false
 
 	var speed := WALK_SPEED
 	if is_blocking:
@@ -886,6 +907,30 @@ func _try_start_belt_item() -> bool:
 	_item_cast_duration = float(item.get("cast_time", 1.3))
 	_state_timer = _item_cast_duration
 	_item_committed = false
+	is_blocking = false
+	is_stealth = false
+	_state = State.USING_ITEM
+	return true
+
+
+func request_use_item_from_inventory(item_id: String) -> bool:
+	if _state == State.DEAD or is_resting:
+		return false
+	if _state != State.LOCOMOTION and _state != State.CHARGING_HEAVY:
+		emit_signal("toast_requested", "Нельзя применить предмет прямо сейчас", Color(0.95, 0.72, 0.35))
+		return false
+	var check := cores.can_start_item_by_id(item_id, in_combat)
+	if not bool(check.get("ok", false)):
+		emit_signal("toast_requested", str(check.get("reason", "Недоступно")), Color(0.95, 0.72, 0.35))
+		if sfx:
+			sfx.play("ui_click", 0.04, -6.0)
+		return false
+	var item: Dictionary = check.get("item", {})
+	_active_belt_item = item
+	_item_cast_duration = float(item.get("cast_time", 1.3))
+	_state_timer = _item_cast_duration
+	_item_committed = false
+	_attack_btn_down = false
 	is_blocking = false
 	is_stealth = false
 	_state = State.USING_ITEM
@@ -1081,18 +1126,19 @@ func _start_attack(atk: CombatTypes.AttackData, stam_cost: float, hyperarmor: bo
 
 func _emit_ultimate_projectiles() -> void:
 	var base_ang := atan2(_facing.y, _facing.x)
+	var candy_mult := cores.get_candy_damage_mult()
 	match _current_ult_pattern:
 		"ember_fan":
 			var offsets_deg := [-36.0, -18.0, 0.0, 18.0, 36.0]
 			for deg in offsets_deg:
 				var a := base_ang + deg_to_rad(deg)
 				var d := Vector2(cos(a), sin(a)).normalized()
-				emit_signal("player_projectile_requested", global_position + d * 14.0, d, "skill_ember", 22.0, 16.0, Color(1.0, 0.48, 0.18, 1.0))
+				emit_signal("player_projectile_requested", global_position + d * 14.0, d, "skill_ember", 22.0 * candy_mult, 16.0 * candy_mult, Color(1.0, 0.48, 0.18, 1.0))
 		"frost_ring":
 			for i in range(6):
 				var a := base_ang + (float(i) / 6.0) * TAU
 				var d := Vector2(cos(a), sin(a)).normalized()
-				emit_signal("player_projectile_requested", global_position + d * 12.0, d, "skill_frost", 18.0, 18.0, Color(0.50, 0.90, 1.0, 1.0))
+				emit_signal("player_projectile_requested", global_position + d * 12.0, d, "skill_frost", 18.0 * candy_mult, 18.0 * candy_mult, Color(0.50, 0.90, 1.0, 1.0))
 		_:
 			# Pure Warrior shockwave: extra burst ring for impact feel
 			if rig != null:
@@ -1127,7 +1173,9 @@ func _process_attack_windup(delta: float) -> void:
 			slash_tag = _current_skill_vfx if _current_skill_vfx != "" else current_weapon.slash_tag
 			rig.spawn_hit_burst(_current_skill_tint, 10)
 			if _current_skill_projectile:
-				emit_signal("player_projectile_requested", global_position + _facing * 12.0, _facing, slash_tag, _current_attack.damage, _current_attack.posture_damage, _current_skill_tint)
+				_facing = _get_aim_direction()
+				var candy_mult := cores.get_candy_damage_mult()
+				emit_signal("player_projectile_requested", global_position + _facing * 8.0, _facing, slash_tag, _current_attack.damage * candy_mult, _current_attack.posture_damage * candy_mult, _current_skill_tint)
 		elif cores.oil_buff_timer > 0.0:
 			slash_tint = Color(1.0, 0.54, 0.22, 1.0)
 		elif empowered_strike:
@@ -1141,7 +1189,7 @@ func _process_attack_active(delta: float) -> void:
 	_state_timer -= delta
 	var prog := 1.0 - clampf(_state_timer / maxf(_current_attack.active_time, 0.01), 0.0, 1.0)
 	var lunge_spd := _current_lunge_override if _current_lunge_override > 0.0 else _current_attack.lunge_speed
-	velocity = IsoMath.iso_move_velocity(_facing, lunge_spd) * (1.0 - prog * 0.65)
+	velocity = IsoMath.screen_dir_to_iso_velocity(_facing, lunge_spd) * (1.0 - prog * 0.65)
 	rig.set_pose("attack", _facing, prog, 0.0, delta)
 
 	for e in get_tree().get_nodes_in_group("enemy"):
@@ -1171,8 +1219,8 @@ func _process_attack_active(delta: float) -> void:
 
 
 func _deliver_hit(enemy: Node2D) -> void:
-	var dmg := _current_attack.damage
-	var pos_dmg := _current_attack.posture_damage
+	var dmg := _current_attack.damage * cores.get_candy_damage_mult()
+	var pos_dmg := _current_attack.posture_damage * cores.get_candy_damage_mult()
 	if cores.oil_buff_timer > 0.0 and not _is_skill_attack and not _is_ultimate_attack:
 		dmg *= 1.20
 	if empowered_strike:

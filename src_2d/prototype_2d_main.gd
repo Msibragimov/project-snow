@@ -194,10 +194,24 @@ func _build_hud() -> void:
 	_hud.restart_requested.connect(_on_restart_requested)
 	_hud.full_reset_requested.connect(_full_reset_world)
 	_hud.toggle_resolution_requested.connect(_toggle_resolution)
-	_hud.bonfire_meal_requested.connect(_on_bonfire_meal_requested)
+	_hud.bonfire_rest_requested.connect(_on_bonfire_rest_requested)
 	_hud.bonfire_closed.connect(func() -> void:
 		if _player != null:
 			_player.set_resting_pose(false)
+			_player.lock_combat_input(0.22)
+	)
+	_hud.merchant_closed.connect(func() -> void:
+		if _player != null:
+			_player.lock_combat_input(0.22)
+	)
+	_hud.pause_closed.connect(func() -> void:
+		if _player != null:
+			_player.lock_combat_input(0.18)
+	)
+	_hud.inventory_use_item_requested.connect(_on_inventory_use_item_requested)
+	_hud.weapon_equip_requested.connect(func(weapon_id: String) -> void:
+		if _player != null:
+			_player.equip_weapon(weapon_id)
 	)
 	_hud.merchant_buy_requested.connect(_on_merchant_buy_requested)
 
@@ -237,6 +251,15 @@ func _is_in_combat() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			if not get_tree().paused and _player != null and _player._state != Player2D.State.DEAD and not _player.is_resting:
+				if _hud == null or (not _hud.is_bonfire_open() and not _hud.is_merchant_open() and not _hud.is_match_ended()):
+					var shift_down := mb.shift_pressed or Input.is_action_pressed("sprint")
+					_player.handle_mouse_wheel(mb.button_index, shift_down)
+					get_viewport().set_input_as_handled()
+					return
 	if event.is_action_pressed("toggle_pixel_res"):
 		_toggle_resolution()
 		get_viewport().set_input_as_handled()
@@ -265,11 +288,12 @@ func _execute_interact(nearest: Dictionary, in_c: bool) -> void:
 			if in_c:
 				_hud.show_toast("Нельзя отдыхать у костра в бою", Color(0.95, 0.72, 0.35))
 			else:
-				_rest_at_bonfire()
+				_open_bonfire()
 		"merchant":
 			if in_c:
 				_hud.show_toast("Торговец не станет говорить во время боя", Color(0.95, 0.72, 0.35))
 			else:
+				_player.lock_combat_input(0.22)
 				_hud.open_merchant_menu(_player)
 		"lever":
 			_arena.open_shortcut()
@@ -321,17 +345,33 @@ func _execute_interact(nearest: Dictionary, in_c: bool) -> void:
 			_hud.show_toast("Возвращено Золото: +%d" % amt, Color(1.0, 0.86, 0.36), 3.2)
 
 
-func _rest_at_bonfire() -> void:
-	_player.cores.rest_at_bonfire()
+func _open_bonfire() -> void:
+	if _player == null or _hud == null:
+		return
+	_player.lock_combat_input(0.22)
 	_player.set_resting_pose(true)
+	_hud.open_bonfire_menu(_player)
+
+
+func _on_bonfire_rest_requested() -> void:
+	if _player == null or _hud == null:
+		return
+	_player.cores.rest_at_bonfire()
 	_boss_fight_active = false
 	_clear_projectiles()
 	if _sfx != null:
 		_sfx.play("bonfire_rest", 0.04, -2.0)
 	_respawn_enemies()
 	_hud.clear_outcome()
-	_hud.open_bonfire_menu(_player)
-	_hud.show_toast("Костёр Пепла: Шкалы 100%, Ядра HP/Стам ≥ 55%, статусы сняты", Color(1.0, 0.78, 0.36))
+	_hud.refresh_bonfire_menu(_player)
+	_hud.show_toast("Отдых завершён: Шкалы 100%, все Ядра ≥ 50%, мир обновлён", Color(1.0, 0.78, 0.36))
+
+
+func _on_inventory_use_item_requested(item_id: String) -> void:
+	if _player == null:
+		return
+	_player.lock_combat_input(0.18)
+	_player.request_use_item_from_inventory(item_id)
 
 
 func _respawn_enemies() -> void:
@@ -341,21 +381,6 @@ func _respawn_enemies() -> void:
 	if _enemy != null and is_instance_valid(_enemy) and not _enemy.is_dead():
 		_enemy.reset_enemy()
 		_arena.set_fog_gate_locked(true)
-
-
-func _on_bonfire_meal_requested(meal_id: String) -> void:
-	if _player == null or _hud == null:
-		return
-	var res := _player.cores.eat_bonfire_meal(meal_id)
-	if bool(res.get("ok", false)):
-		if _sfx != null:
-			_sfx.play("item_use", 0.05, -2.0)
-		_hud.refresh_bonfire_menu(_player)
-		_hud.show_toast(str(res.get("msg", "")), Color(0.98, 0.84, 0.38))
-	else:
-		if _sfx != null:
-			_sfx.play("ui_click", 0.04, -5.0)
-		_hud.show_toast(str(res.get("msg", "")), Color(0.95, 0.42, 0.38))
 
 
 func _on_merchant_buy_requested(item_id: String) -> void:

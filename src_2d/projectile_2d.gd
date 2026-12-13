@@ -37,7 +37,7 @@ func setup(
 ) -> void:
 	_tag = p_tag
 	global_position = p_origin
-	_dir = IsoMath.iso_dir_normalized(p_dir)
+	_dir = p_dir.normalized() if p_dir.length_squared() > 0.0001 else Vector2.RIGHT
 	_speed = p_speed
 	_damage = p_damage
 	_posture = p_posture
@@ -87,7 +87,7 @@ func _physics_process(delta: float) -> void:
 	_update_frame()
 
 	var prev_pos := global_position
-	var next_pos := global_position + IsoMath.iso_move_velocity(_dir, _speed) * delta
+	var next_pos := global_position + IsoMath.screen_dir_to_iso_velocity(_dir, _speed) * delta
 	if _hits_world_wall(prev_pos, next_pos):
 		global_position = next_pos
 		_spawn_burst(Color(0.85, 0.85, 0.90))
@@ -99,7 +99,8 @@ func _physics_process(delta: float) -> void:
 		for e in get_tree().get_nodes_in_group("enemy"):
 			if e is Node2D and is_instance_valid(e) and not bool(e.call("is_dead")):
 				var enemy := e as Node2D
-				if IsoMath.iso_distance(global_position, enemy.global_position) <= 24.0:
+				var closest := Geometry2D.get_closest_point_to_segment(enemy.global_position, prev_pos, next_pos)
+				if IsoMath.iso_distance(closest, enemy.global_position) <= 24.0:
 					var atk := CombatTypes.AttackData.new(_tag, _damage, _posture, 0.055, 36.0, false, false, false, false, 0.0, 0.0, 0.0, 0.0)
 					enemy.call("receive_attack", _damage, _posture, 8.0, _dir, atk)
 					if _sfx != null:
@@ -109,7 +110,8 @@ func _physics_process(delta: float) -> void:
 					return
 	else:
 		if not _passed_player and _player != null and is_instance_valid(_player):
-			if IsoMath.iso_distance(global_position, _player.global_position) <= 18.0:
+			var closest_p := Geometry2D.get_closest_point_to_segment(_player.global_position, prev_pos, next_pos)
+			if IsoMath.iso_distance(closest_p, _player.global_position) <= 18.0:
 				var src_node: Node2D = _shooter if (_shooter != null and is_instance_valid(_shooter)) else null
 				var res: String = str(_player.call("receive_enemy_attack", _damage, _posture, _dir, "", 0.0, src_node))
 				if res == "dodged":

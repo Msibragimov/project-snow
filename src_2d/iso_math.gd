@@ -38,6 +38,13 @@ static func iso_dir_normalized(screen_delta: Vector2) -> Vector2:
 	return Vector2(world_vec.x, world_vec.y * 0.5).normalized()
 
 
+static func screen_dir_to_iso_velocity(screen_delta: Vector2, world_speed: float) -> Vector2:
+	if screen_delta.length_squared() < 0.0001:
+		return Vector2.ZERO
+	var world_dir := Vector2(screen_delta.x, screen_delta.y * 2.0).normalized()
+	return Vector2(world_dir.x * world_speed, world_dir.y * world_speed * 0.5)
+
+
 static func dir_to_8way(dir: Vector2) -> Dictionary:
 	# Quantize screen direction into 5 authored tags ("s","se","e","ne","n") + flip_h
 	var v := dir
