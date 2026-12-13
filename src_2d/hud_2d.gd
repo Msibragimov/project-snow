@@ -4,9 +4,13 @@ extends CanvasLayer
 signal restart_requested
 signal full_reset_requested
 signal toggle_resolution_requested
-signal bonfire_meal_requested(meal_id: String)
+signal bonfire_rest_requested
 signal bonfire_closed
 signal merchant_buy_requested(item_id: String)
+signal merchant_closed
+signal pause_closed
+signal inventory_use_item_requested(item_id: String)
+signal weapon_equip_requested(weapon_id: String)
 
 
 class CoreBadgeControl extends Control:
@@ -86,53 +90,6 @@ class HudSlotControl extends Control:
 			draw_texture_rect_region(icon_tex, Rect2(off, Vector2(icon_size, icon_size)), icon_region, icon_tint)
 
 
-class UltimateMedallionControl extends Control:
-	var frame_tex: Texture2D
-	var ring_region: Rect2 = Rect2(0, 0, 64, 64)
-	var ring_ready_region: Rect2 = Rect2(0, 0, 64, 64)
-	var icon_tex: Texture2D
-	var icon_region: Rect2 = Rect2(0, 0, 16, 16)
-	var fill_ratio: float = 0.0
-	var tint: Color = Color(1.0, 0.86, 0.42, 1.0)
-	var pulse_time: float = 0.0
-
-	func _init(p_size: float = 64.0) -> void:
-		custom_minimum_size = Vector2(p_size, p_size)
-		size = Vector2(p_size, p_size)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-
-	func _draw() -> void:
-		var ready := fill_ratio >= 0.995
-		var cx := size.x * 0.5
-		var cy := size.y * 0.5
-		var inner_r := size.x * 0.30
-
-		# Base dark medallion frame
-		if frame_tex != null:
-			var reg := ring_ready_region if ready else ring_region
-			var f_tint := Color.WHITE
-			if ready:
-				var p := 0.88 + 0.12 * sin(pulse_time * 7.5)
-				f_tint = Color(p * 1.1, p * 1.06, p * 0.95, 1.0)
-			draw_texture_rect_region(frame_tex, Rect2(Vector2.ZERO, size), reg, f_tint)
-
-		# Progress arc ring inside the bezel (clean Souls/Sekiro fill)
-		var cl := clampf(fill_ratio, 0.0, 1.0)
-		if cl > 0.01:
-			var arc_col := Color(tint.r, tint.g, tint.b, 0.95 if ready else 0.78)
-			draw_arc(Vector2(cx, cy), inner_r + 2.5, -PI * 0.5, -PI * 0.5 + TAU * cl, 32, arc_col, 3.0, false)
-			var fill_alpha := (0.28 + 0.12 * sin(pulse_time * 7.0)) if ready else 0.14
-			draw_circle(Vector2(cx, cy), inner_r - 1.0, Color(tint.r, tint.g, tint.b, fill_alpha))
-
-		# Active Ultimate crisp pixel icon
-		if icon_tex != null:
-			var isz := 24.0
-			var off := Vector2(cx - isz * 0.5, cy - isz * 0.5).round()
-			var itint := Color.WHITE if ready else Color(0.68, 0.72, 0.78, 0.78)
-			draw_texture_rect_region(icon_tex, Rect2(off, Vector2(isz, isz)), icon_region, itint)
-
-
 class IconSpriteControl extends Control:
 	var tex: Texture2D
 	var region: Rect2 = Rect2(0, 0, 16, 16)
@@ -158,6 +115,7 @@ var _hud_root: Control
 var _hp_badge: CoreBadgeControl
 var _stam_badge: CoreBadgeControl
 var _focus_badge: CoreBadgeControl
+var _focus_ult_ready_label: Label
 
 var _hp_fill: ColorRect
 var _hp_hot_fill: ColorRect
@@ -169,9 +127,7 @@ var _focus_hot_fill: ColorRect
 var _status_strip: HBoxContainer
 var _status_slots: Array[Dictionary] = []
 
-# Bottom-Left Minimalist Souls Cluster (Exact User Mockup)
-var _ult_medallion: UltimateMedallionControl
-var _ult_key_label: Label
+# Bottom-Left Minimalist Souls Cluster
 var _slot_q: HudSlotControl
 var _slot_q_cost: Label
 var _slot_weapon: HudSlotControl
@@ -200,18 +156,39 @@ var _enemy_bars_root: Control
 var _enemy_bars_pool: Array[Dictionary] = []
 var _lock_dot: ColorRect
 
-# Modal Menus
+# Modal Menus (Sekiro-style 3-tab Esc, Bonfire Rest, Merchant)
 var _pause_overlay: ColorRect
-var _res_btn: Button
-var _pause_slot_buttons: Array[Button] = []
-var _pause_bag_label: Label
-var _pause_bag_box: HBoxContainer
-var _pause_bag_buttons: Array[Dictionary] = []
+var _pause_tab_btns: Array[Button] = []
+var _pause_tab_pages: Array[Control] = []
+var _pause_active_tab: int = 0
+var _pause_stats_label: Label
+var _pause_skills_label: Label
+var _pause_char_weapon_icon: IconSpriteControl
+var _pause_char_weapon_label: Label
+var _pause_char_weapon_btn: Button
+var _pause_quick_slots: Array[Dictionary] = []
+var _pause_picker_panel: PanelContainer
+var _pause_picker_title: Label
+var _pause_picker_grid: GridContainer
 var _pause_edit_slot: int = 0
+
+var _inv_subtab_btns: Array[Button] = []
+var _inv_subtab: String = "consumable"
+var _inv_list_vbox: VBoxContainer
+var _inv_selected_id: String = "bandage"
+var _inv_detail_icon: IconSpriteControl
+var _inv_detail_name: Label
+var _inv_detail_meta: Label
+var _inv_detail_desc: Label
+var _inv_use_btn: Button
+var _inv_equip_btn: Button
+var _inv_assign_row: HBoxContainer
+var _inv_assign_slot_btns: Array[Button] = []
+
+var _res_btn: Button
 var _last_player: Player2D = null
 var _bonfire_overlay: ColorRect
 var _bonfire_cores_label: Label
-var _bonfire_ing_label: Label
 var _merchant_overlay: ColorRect
 var _merchant_gold_label: Label
 var _merchant_buttons: Array[Dictionary] = []
@@ -376,18 +353,15 @@ func refresh_bonfire_menu(player: Player2D) -> void:
 	var c := player.cores
 	if _bonfire_cores_label != null:
 		_bonfire_cores_label.text = (
-			"Ядро HP: %d%% (+%d зол.)  |  Ядро Стам: %d%% (+%d зол.)  |  Ядро ОК: %d%% (+%d зол.)"
+			"Ядро ОЗ: %d / %d (%d%%)   |   Ядро Стам: %d%%   |   Ядро ОК (Ульт): %d%%"
 			% [
+				int(round(c.hp_core)),
+				int(round(c.get_core_max("hp"))),
 				int(round(c.get_core_ratio("hp") * 100.0)),
-				int(round(c.hp_core_gold)),
 				int(round(c.get_core_ratio("stamina") * 100.0)),
-				int(round(c.stamina_core_gold)),
 				int(round(c.get_core_ratio("focus") * 100.0)),
-				int(round(c.focus_core_gold)),
 			]
 		)
-	if _bonfire_ing_label != null:
-		_bonfire_ing_label.text = "Припасы: Сырая оленина (%d)  |  Северные травы (%d)" % [c.meat_count, c.herb_count]
 
 
 func open_merchant_menu(player: Player2D) -> void:
@@ -407,6 +381,7 @@ func close_merchant_menu() -> void:
 	_is_merchant_open = false
 	_merchant_overlay.visible = false
 	get_tree().paused = false
+	emit_signal("merchant_closed")
 
 
 func refresh_merchant_menu(player: Player2D) -> void:
@@ -415,10 +390,15 @@ func refresh_merchant_menu(player: Player2D) -> void:
 	_last_player = player
 	var c := player.cores
 	if _merchant_gold_label != null:
-		_merchant_gold_label.text = "Ваше Золото: %d   |   Оленина: %d   |   Травы: %d" % [c.gold, c.meat_count, c.herb_count]
+		_merchant_gold_label.text = "Ваше Золото: %d" % c.gold
 	for entry in _merchant_buttons:
 		var btn: Button = entry["btn"]
+		var item_id: String = str(entry.get("id", ""))
+		var item_name: String = str(entry.get("name", ""))
+		var desc: String = str(entry.get("desc", ""))
 		var price := int(entry["price"])
+		var owned := c.get_item_total_count(item_id)
+		btn.text = "      %s (%d в сумке) — %d з.  |  %s" % [item_name, owned, price, desc]
 		btn.disabled = c.gold < price
 
 
@@ -466,44 +446,13 @@ func _toggle_pause() -> void:
 	get_tree().paused = _is_paused
 	_pause_overlay.visible = _is_paused
 	if _is_paused:
-		_refresh_pause_belt_ui()
-
-
-func _refresh_pause_belt_ui() -> void:
-	if _last_player == null or not is_instance_valid(_last_player):
-		return
-	var c := _last_player.cores
-	for i in range(mini(_pause_slot_buttons.size(), ResourceCores2D.QUICK_SLOT_COUNT)):
-		var btn := _pause_slot_buttons[i]
-		var it := c.get_quick_slot_item(i)
-		var sel_mark := "▶ " if i == _pause_edit_slot else ""
-		if it.is_empty():
-			btn.text = "%s[%d] Пусто" % [sel_mark, i + 1]
-		else:
-			btn.text = "%s[%d] %s (%d)" % [sel_mark, i + 1, str(it.get("name", "")), int(it.get("charges", 0))]
-	if _pause_bag_label != null:
-		_pause_bag_label.text = "Сумка — выбери предмет для ячейки [%d] (на паузе можно только переставлять):" % (_pause_edit_slot + 1)
-	var cur_id := c.quick_slots[_pause_edit_slot] if _pause_edit_slot < c.quick_slots.size() else ""
-	for entry in _pause_bag_buttons:
-		var bid := str(entry["id"])
-		var bbtn: Button = entry["btn"]
-		if bid == "":
-			bbtn.text = "× Пусто"
-			bbtn.disabled = (cur_id == "")
-		else:
-			var it := c.get_item_by_id(bid)
-			var ch := int(it.get("charges", 0))
-			var tag := " [вне боя]" if not bool(it.get("combat_allowed", true)) else ""
-			bbtn.text = "%s (%d)%s" % [str(it.get("name", "")), ch, tag]
-			bbtn.disabled = (cur_id == bid)
-
-
-func _on_pause_assign_bag_item(item_id: String) -> void:
-	if _last_player == null or not is_instance_valid(_last_player):
-		return
-	_last_player.cores.set_quick_slot(_pause_edit_slot, item_id)
-	_refresh_pause_belt_ui()
-	_sync_belt_cells(_last_player)
+		if _pause_picker_panel != null:
+			_pause_picker_panel.visible = false
+		_set_pause_tab(0)
+	else:
+		if _pause_picker_panel != null:
+			_pause_picker_panel.visible = false
+		emit_signal("pause_closed")
 
 
 func update_state(
@@ -614,18 +563,14 @@ func update_state(
 	# Top-Left Compact Status Icon Strip (zero text walls!)
 	_update_status_icons(player, c)
 
-	# Bottom-Left Circular Ultimate Medallion
-	_ult_medallion.fill_ratio = c.get_core_ratio("focus")
-	_ult_medallion.tint = ult_tint
-	_ult_medallion.icon_region = _icon_rect(str(ult_info.get("id", "ult_steel_sunder")))
-	_ult_medallion.pulse_time += delta
-	_ult_medallion.queue_redraw()
-	if ult_ready:
-		_ult_key_label.text = "ПКМ+ЛКМ"
-		_ult_key_label.modulate = ult_tint
-	else:
-		_ult_key_label.text = "%d%%" % int(round(c.get_core_ratio("focus") * 100.0))
-		_ult_key_label.modulate = Color(0.68, 0.74, 0.82, 0.90)
+	if _focus_ult_ready_label != null:
+		if ult_ready:
+			var pulse := 0.72 + 0.28 * sin(Time.get_ticks_msec() * 0.008)
+			_focus_ult_ready_label.visible = true
+			_focus_ult_ready_label.text = "✦ УЛЬТ [ПКМ+ЛКМ]"
+			_focus_ult_ready_label.modulate = Color(ult_tint.r, ult_tint.g, ult_tint.b, pulse)
+		else:
+			_focus_ult_ready_label.visible = false
 
 	# Bottom-Left Combat Cards: [Q] | [Weapon] | [E]
 	var q_sk := player.get_active_q_skill()
@@ -765,6 +710,8 @@ func _update_status_icons(player: Player2D, c: ResourceCores2D) -> void:
 		active.append({"icon": "status_toxicity", "txt": "%d%%" % int(round(c.toxicity)), "col": Color(0.76, 0.54, 0.94)})
 	if c.oil_buff_timer > 0.0:
 		active.append({"icon": "item_ash_resin", "txt": "%.0fс" % c.oil_buff_timer, "col": Color(1.0, 0.60, 0.24)})
+	if c.candy_buff_timer > 0.0:
+		active.append({"icon": "item_north_candy", "txt": "%.0fс" % c.candy_buff_timer, "col": Color(0.56, 0.92, 1.0)})
 	if c.antidote_immune_timer > 0.0:
 		active.append({"icon": "item_antidote", "txt": "%.0fс" % c.antidote_immune_timer, "col": Color(0.54, 0.94, 0.62)})
 
@@ -953,6 +900,13 @@ func _build_hud() -> void:
 	_focus_hot_fill.visible = false
 	focus_bg.add_child(_focus_hot_fill)
 
+	_focus_ult_ready_label = Label.new()
+	_focus_ult_ready_label.position = Vector2(198.0, 68.0)
+	_focus_ult_ready_label.add_theme_font_size_override("font_size", 10)
+	_focus_ult_ready_label.text = "✦ УЛЬТ [ПКМ+ЛКМ]"
+	_focus_ult_ready_label.visible = false
+	top_left.add_child(_focus_ult_ready_label)
+
 	# Compact Status Icon Strip (icon + mini timer, zero text clutter)
 	_status_strip = HBoxContainer.new()
 	_status_strip.name = "StatusIconStrip"
@@ -982,34 +936,15 @@ func _build_hud() -> void:
 
 		_status_slots.append({"box": sb, "icon": ic, "lbl": lb})
 
-	# ── BOTTOM-LEFT: Minimalist Souls Cluster (Exact User Mockup) ──────────
+	# ── BOTTOM-LEFT: Minimalist Souls Cluster ──────────────────────────────
 	var bottom_left := Control.new()
 	bottom_left.name = "BottomLeftCombatCluster"
 	bottom_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	bottom_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.add_child(bottom_left)
 
-	# 1. Circular Ultimate Medallion at far bottom-left corner
-	_ult_medallion = UltimateMedallionControl.new(66.0)
-	_ult_medallion.name = "UltimateMedallion"
-	_ult_medallion.frame_tex = _frames_tex
-	_ult_medallion.ring_region = _frame_rect("ult_ring")
-	_ult_medallion.ring_ready_region = _frame_rect("ult_ring_ready")
-	_ult_medallion.icon_tex = _ui_tex
-	_ult_medallion.icon_region = _icon_rect("ult_steel_sunder")
-	_ult_medallion.position = Vector2(18.0, -94.0)
-	bottom_left.add_child(_ult_medallion)
-
-	_ult_key_label = Label.new()
-	_ult_key_label.position = Vector2(12.0, -26.0)
-	_ult_key_label.custom_minimum_size = Vector2(78.0, 16.0)
-	_ult_key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_ult_key_label.add_theme_font_size_override("font_size", 10)
-	_ult_key_label.text = "0%"
-	bottom_left.add_child(_ult_key_label)
-
-	# 2. Top-Row Cards: [Skill Q] | [Tall Weapon] | [Skill E]
-	var cluster_x := 96.0
+	# Top-Row Cards: [Skill Q] | [Tall Weapon] | [Skill E]
+	var cluster_x := 18.0
 
 	_slot_q = HudSlotControl.new(Vector2(48.0, 62.0), 26.0)
 	_slot_q.name = "SlotSkillQ"
@@ -1249,107 +1184,378 @@ func _build_enemy_world_ui() -> void:
 	add_child(_lock_dot)
 
 
+func _make_dark_panel_style(border_col: Color = Color(0.36, 0.32, 0.24, 0.90), bg_col: Color = Color(0.06, 0.065, 0.09, 0.96)) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(1)
+	sb.set_content_margin_all(10)
+	return sb
+
+
 func _build_pause_menu() -> void:
 	_pause_overlay = ColorRect.new()
-	_pause_overlay.color = Color(0.03, 0.04, 0.06, 0.80)
+	_pause_overlay.color = Color(0.02, 0.025, 0.04, 0.84)
 	_pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_pause_overlay.visible = false
 	add_child(_pause_overlay)
 
-	var vbox := VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_CENTER)
-	vbox.position = Vector2(-290.0, -285.0)
-	vbox.custom_minimum_size = Vector2(580.0, 570.0)
-	vbox.add_theme_constant_override("separation", 7)
-	_pause_overlay.add_child(vbox)
+	var frame := PanelContainer.new()
+	frame.set_anchors_preset(Control.PRESET_CENTER)
+	frame.position = Vector2(-430.0, -280.0)
+	frame.custom_minimum_size = Vector2(860.0, 560.0)
+	frame.add_theme_stylebox_override("panel", _make_dark_panel_style(Color(0.54, 0.44, 0.26, 0.95), Color(0.05, 0.055, 0.08, 0.96)))
+	_pause_overlay.add_child(frame)
 
-	var title := Label.new()
-	title.text = "ПАУЗА"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 22)
-	title.modulate = Color(0.88, 0.90, 0.94)
-	vbox.add_child(title)
+	var root_vb := VBoxContainer.new()
+	root_vb.add_theme_constant_override("separation", 10)
+	frame.add_child(root_vb)
 
-	# Sekiro-style Quick-Access Belt Configurator (4 slots <-> Bag)
-	var belt_hdr := Label.new()
-	belt_hdr.text = "ПОЯС БЫСТРОГО ДОСТУПА (4 ЯЧЕЙКИ — КЛИК ДЛЯ НАСТРОЙКИ)"
-	belt_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	belt_hdr.add_theme_font_size_override("font_size", 11)
-	belt_hdr.modulate = Color(0.96, 0.84, 0.44)
-	vbox.add_child(belt_hdr)
+	# Top Navigation Bar (Sekiro 3-section header + Resume)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	root_vb.add_child(header)
 
-	var slots_row := HBoxContainer.new()
-	slots_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	slots_row.add_theme_constant_override("separation", 6)
-	vbox.add_child(slots_row)
+	var tab_names: Array[String] = ["ПЕРСОНАЖ", "ИНВЕНТАРЬ", "НАСТРОЙКИ"]
+	_pause_tab_btns.clear()
+	for i in range(tab_names.size()):
+		var tbtn := Button.new()
+		tbtn.text = tab_names[i]
+		tbtn.custom_minimum_size = Vector2(150.0, 32.0)
+		tbtn.add_theme_font_size_override("font_size", 13)
+		var idx := i
+		tbtn.pressed.connect(func() -> void: _set_pause_tab(idx))
+		header.add_child(tbtn)
+		_pause_tab_btns.append(tbtn)
 
-	_pause_slot_buttons.clear()
-	for i in range(ResourceCores2D.QUICK_SLOT_COUNT):
-		var sbtn := Button.new()
-		sbtn.custom_minimum_size = Vector2(138.0, 28.0)
-		sbtn.add_theme_font_size_override("font_size", 11)
-		var slot_idx := i
-		sbtn.pressed.connect(func() -> void:
-			_pause_edit_slot = slot_idx
-			_refresh_pause_belt_ui()
-		)
-		slots_row.add_child(sbtn)
-		_pause_slot_buttons.append(sbtn)
-
-	_pause_bag_label = Label.new()
-	_pause_bag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pause_bag_label.add_theme_font_size_override("font_size", 10)
-	_pause_bag_label.modulate = Color(0.76, 0.82, 0.90)
-	vbox.add_child(_pause_bag_label)
-
-	_pause_bag_box = HBoxContainer.new()
-	_pause_bag_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_pause_bag_box.add_theme_constant_override("separation", 5)
-	vbox.add_child(_pause_bag_box)
-
-	var bag_ids: Array[String] = ["bandage", "ration", "focus_salt", "antidote", "ash_resin", ""]
-	_pause_bag_buttons.clear()
-	for bid in bag_ids:
-		var bbtn := Button.new()
-		bbtn.add_theme_font_size_override("font_size", 10)
-		var item_id := bid
-		bbtn.pressed.connect(func() -> void: _on_pause_assign_bag_item(item_id))
-		_pause_bag_box.add_child(bbtn)
-		_pause_bag_buttons.append({"id": bid, "btn": bbtn})
-
-	var sep := HSeparator.new()
-	vbox.add_child(sep)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(spacer)
 
 	var btn_resume := Button.new()
-	btn_resume.text = "Продолжить (Esc)"
+	btn_resume.text = "Продолжить [Esc]"
+	btn_resume.custom_minimum_size = Vector2(150.0, 32.0)
+	btn_resume.add_theme_font_size_override("font_size", 12)
 	btn_resume.pressed.connect(_toggle_pause)
-	vbox.add_child(btn_resume)
+	header.add_child(btn_resume)
 
-	var btn_restart := Button.new()
-	btn_restart.text = "Возродиться у Костра (Backspace)"
-	btn_restart.pressed.connect(func() -> void:
-		_toggle_pause()
-		emit_signal("restart_requested")
-	)
-	vbox.add_child(btn_restart)
+	root_vb.add_child(HSeparator.new())
 
-	var btn_full_reset := Button.new()
-	btn_full_reset.text = "Сбросить мир заново (Новая попытка)"
-	btn_full_reset.pressed.connect(func() -> void:
-		_toggle_pause()
-		emit_signal("full_reset_requested")
+	var content_holder := Control.new()
+	content_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vb.add_child(content_holder)
+
+	_pause_tab_pages.clear()
+	_build_pause_char_page(content_holder)
+	_build_pause_inventory_page(content_holder)
+	_build_pause_settings_page(content_holder)
+
+
+func _build_pause_char_page(parent: Control) -> void:
+	var page := VBoxContainer.new()
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.add_theme_constant_override("separation", 10)
+	parent.add_child(page)
+	_pause_tab_pages.append(page)
+
+	var cols := HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 12)
+	page.add_child(cols)
+
+	# Left card: Vitals, Cores & Progression
+	var left_panel := PanelContainer.new()
+	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_panel.add_theme_stylebox_override("panel", _make_dark_panel_style())
+	cols.add_child(left_panel)
+
+	var left_vb := VBoxContainer.new()
+	left_vb.add_theme_constant_override("separation", 6)
+	left_panel.add_child(left_vb)
+
+	var l_hdr := Label.new()
+	l_hdr.text = "СОСУД, ЯДРА И ДУША"
+	l_hdr.add_theme_font_size_override("font_size", 13)
+	l_hdr.modulate = Color(0.96, 0.84, 0.44)
+	left_vb.add_child(l_hdr)
+
+	_pause_stats_label = Label.new()
+	_pause_stats_label.add_theme_font_size_override("font_size", 12)
+	_pause_stats_label.modulate = Color(0.86, 0.88, 0.92)
+	_pause_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left_vb.add_child(_pause_stats_label)
+
+	# Right card: Active Weapon & Unlocked Skills
+	var right_panel := PanelContainer.new()
+	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_panel.add_theme_stylebox_override("panel", _make_dark_panel_style())
+	cols.add_child(right_panel)
+
+	var right_vb := VBoxContainer.new()
+	right_vb.add_theme_constant_override("separation", 8)
+	right_panel.add_child(right_vb)
+
+	var r_hdr := Label.new()
+	r_hdr.text = "СНАРЯЖЕНИЕ И НАВЫКИ"
+	r_hdr.add_theme_font_size_override("font_size", 13)
+	r_hdr.modulate = Color(0.56, 0.86, 1.0)
+	right_vb.add_child(r_hdr)
+
+	var weap_row := HBoxContainer.new()
+	weap_row.add_theme_constant_override("separation", 8)
+	right_vb.add_child(weap_row)
+
+	_pause_char_weapon_icon = IconSpriteControl.new(_ui_tex, _icon_rect("weapon_north_sword"), 24.0)
+	weap_row.add_child(_pause_char_weapon_icon)
+
+	_pause_char_weapon_label = Label.new()
+	_pause_char_weapon_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_char_weapon_label.add_theme_font_size_override("font_size", 12)
+	weap_row.add_child(_pause_char_weapon_label)
+
+	_pause_char_weapon_btn = Button.new()
+	_pause_char_weapon_btn.text = "Сменить"
+	_pause_char_weapon_btn.add_theme_font_size_override("font_size", 11)
+	_pause_char_weapon_btn.pressed.connect(func() -> void:
+		if _last_player != null and _last_player.current_weapon != null:
+			var next_w := "ash_greataxe" if _last_player.current_weapon.id == "north_sword" else "north_sword"
+			emit_signal("weapon_equip_requested", next_w)
+			_refresh_pause_char_page()
 	)
-	vbox.add_child(btn_full_reset)
+	weap_row.add_child(_pause_char_weapon_btn)
+
+	_pause_skills_label = Label.new()
+	_pause_skills_label.add_theme_font_size_override("font_size", 11)
+	_pause_skills_label.modulate = Color(0.82, 0.86, 0.92)
+	_pause_skills_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right_vb.add_child(_pause_skills_label)
+
+	# Bottom section: 4 Quick-Access Slots (Sekiro style: click slot -> picker)
+	var quick_panel := PanelContainer.new()
+	quick_panel.add_theme_stylebox_override("panel", _make_dark_panel_style())
+	page.add_child(quick_panel)
+
+	var quick_vb := VBoxContainer.new()
+	quick_vb.add_theme_constant_override("separation", 6)
+	quick_panel.add_child(quick_vb)
+
+	var q_hdr := Label.new()
+	q_hdr.text = "ЯЧЕЙКИ БЫСТРОГО ДОСТУПА (НАЖМИ НА ЯЧЕЙКУ, ЧТОБЫ ПОСТАВИТЬ ПРЕДМЕТ)"
+	q_hdr.add_theme_font_size_override("font_size", 11)
+	q_hdr.modulate = Color(0.96, 0.84, 0.44)
+	quick_vb.add_child(q_hdr)
+
+	var slots_row := HBoxContainer.new()
+	slots_row.add_theme_constant_override("separation", 8)
+	quick_vb.add_child(slots_row)
+
+	_pause_quick_slots.clear()
+	for i in range(ResourceCores2D.QUICK_SLOT_COUNT):
+		var sbtn := Button.new()
+		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sbtn.custom_minimum_size = Vector2(0.0, 44.0)
+		var slot_idx := i
+		sbtn.pressed.connect(func() -> void: _open_quick_slot_picker(slot_idx))
+		slots_row.add_child(sbtn)
+
+		var hb := HBoxContainer.new()
+		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		hb.add_theme_constant_override("separation", 6)
+		sbtn.add_child(hb)
+
+		var ic := IconSpriteControl.new(_ui_tex, _icon_rect("item_bandage"), 20.0)
+		hb.add_child(ic)
+
+		var lb := Label.new()
+		lb.add_theme_font_size_override("font_size", 11)
+		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(lb)
+
+		_pause_quick_slots.append({"btn": sbtn, "icon": ic, "lbl": lb})
+
+	# Inline Quick-Slot Picker popup
+	_pause_picker_panel = PanelContainer.new()
+	_pause_picker_panel.add_theme_stylebox_override("panel", _make_dark_panel_style(Color(0.75, 0.62, 0.34, 0.95), Color(0.08, 0.085, 0.12, 0.98)))
+	_pause_picker_panel.visible = false
+	quick_vb.add_child(_pause_picker_panel)
+
+	var pick_vb := VBoxContainer.new()
+	pick_vb.add_theme_constant_override("separation", 6)
+	_pause_picker_panel.add_child(pick_vb)
+
+	var pick_top := HBoxContainer.new()
+	pick_vb.add_child(pick_top)
+
+	_pause_picker_title = Label.new()
+	_pause_picker_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_picker_title.add_theme_font_size_override("font_size", 11)
+	_pause_picker_title.modulate = Color(0.96, 0.84, 0.44)
+	pick_top.add_child(_pause_picker_title)
+
+	var close_pick := Button.new()
+	close_pick.text = "Закрыть"
+	close_pick.add_theme_font_size_override("font_size", 10)
+	close_pick.pressed.connect(func() -> void: _pause_picker_panel.visible = false)
+	pick_top.add_child(close_pick)
+
+	_pause_picker_grid = GridContainer.new()
+	_pause_picker_grid.columns = 4
+	_pause_picker_grid.add_theme_constant_override("h_separation", 6)
+	_pause_picker_grid.add_theme_constant_override("v_separation", 6)
+	pick_vb.add_child(_pause_picker_grid)
+
+
+func _build_pause_inventory_page(parent: Control) -> void:
+	var page := VBoxContainer.new()
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.add_theme_constant_override("separation", 8)
+	page.visible = false
+	parent.add_child(page)
+	_pause_tab_pages.append(page)
+
+	var sub_row := HBoxContainer.new()
+	sub_row.add_theme_constant_override("separation", 6)
+	page.add_child(sub_row)
+
+	var subtabs: Array[Dictionary] = [
+		{"id": "consumable", "label": "Расходники"},
+		{"id": "weapon", "label": "Оружие"},
+		{"id": "key", "label": "Ключевые"},
+		{"id": "material", "label": "Материалы"},
+	]
+	_inv_subtab_btns.clear()
+	for st in subtabs:
+		var b := Button.new()
+		b.text = str(st["label"])
+		b.custom_minimum_size = Vector2(125.0, 28.0)
+		b.add_theme_font_size_override("font_size", 11)
+		var sid := str(st["id"])
+		b.pressed.connect(func() -> void: _set_inventory_subtab(sid))
+		sub_row.add_child(b)
+		_inv_subtab_btns.append(b)
+
+	var split := HBoxContainer.new()
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_theme_constant_override("separation", 12)
+	page.add_child(split)
+
+	# Left item list
+	var list_panel := PanelContainer.new()
+	list_panel.custom_minimum_size = Vector2(360.0, 0.0)
+	list_panel.add_theme_stylebox_override("panel", _make_dark_panel_style())
+	split.add_child(list_panel)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_panel.add_child(scroll)
+
+	_inv_list_vbox = VBoxContainer.new()
+	_inv_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inv_list_vbox.add_theme_constant_override("separation", 5)
+	scroll.add_child(_inv_list_vbox)
+
+	# Right detail panel
+	var det_panel := PanelContainer.new()
+	det_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	det_panel.add_theme_stylebox_override("panel", _make_dark_panel_style())
+	split.add_child(det_panel)
+
+	var det_vb := VBoxContainer.new()
+	det_vb.add_theme_constant_override("separation", 8)
+	det_panel.add_child(det_vb)
+
+	var top_det := HBoxContainer.new()
+	top_det.add_theme_constant_override("separation", 10)
+	det_vb.add_child(top_det)
+
+	_inv_detail_icon = IconSpriteControl.new(_ui_tex, _icon_rect("item_bandage"), 36.0)
+	top_det.add_child(_inv_detail_icon)
+
+	var name_vb := VBoxContainer.new()
+	name_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_det.add_child(name_vb)
+
+	_inv_detail_name = Label.new()
+	_inv_detail_name.add_theme_font_size_override("font_size", 15)
+	_inv_detail_name.modulate = Color(0.96, 0.88, 0.56)
+	name_vb.add_child(_inv_detail_name)
+
+	_inv_detail_meta = Label.new()
+	_inv_detail_meta.add_theme_font_size_override("font_size", 11)
+	_inv_detail_meta.modulate = Color(0.68, 0.78, 0.88)
+	name_vb.add_child(_inv_detail_meta)
+
+	det_vb.add_child(HSeparator.new())
+
+	_inv_detail_desc = Label.new()
+	_inv_detail_desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_inv_detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_inv_detail_desc.add_theme_font_size_override("font_size", 12)
+	_inv_detail_desc.modulate = Color(0.86, 0.88, 0.92)
+	det_vb.add_child(_inv_detail_desc)
+
+	_inv_use_btn = Button.new()
+	_inv_use_btn.text = "Использовать (выйдет из паузы и проиграет анимацию)"
+	_inv_use_btn.custom_minimum_size = Vector2(0.0, 32.0)
+	_inv_use_btn.pressed.connect(_on_inventory_use_pressed)
+	det_vb.add_child(_inv_use_btn)
+
+	_inv_equip_btn = Button.new()
+	_inv_equip_btn.text = "Экипировать оружие"
+	_inv_equip_btn.custom_minimum_size = Vector2(0.0, 32.0)
+	_inv_equip_btn.pressed.connect(_on_inventory_equip_pressed)
+	det_vb.add_child(_inv_equip_btn)
+
+	_inv_assign_row = HBoxContainer.new()
+	_inv_assign_row.add_theme_constant_override("separation", 6)
+	det_vb.add_child(_inv_assign_row)
+
+	var assign_lbl := Label.new()
+	assign_lbl.text = "В пояс:"
+	assign_lbl.add_theme_font_size_override("font_size", 11)
+	assign_lbl.modulate = Color(0.92, 0.82, 0.48)
+	_inv_assign_row.add_child(assign_lbl)
+
+	_inv_assign_slot_btns.clear()
+	for i in range(ResourceCores2D.QUICK_SLOT_COUNT):
+		var sb := Button.new()
+		sb.text = "Ячейка [%d]" % (i + 1)
+		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sb.add_theme_font_size_override("font_size", 11)
+		var slot_idx := i
+		sb.pressed.connect(func() -> void: _assign_selected_to_quick_slot(slot_idx))
+		_inv_assign_row.add_child(sb)
+		_inv_assign_slot_btns.append(sb)
+
+
+func _build_pause_settings_page(parent: Control) -> void:
+	var page := VBoxContainer.new()
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.add_theme_constant_override("separation", 8)
+	page.visible = false
+	parent.add_child(page)
+	_pause_tab_pages.append(page)
+
+	var vis_hdr := Label.new()
+	vis_hdr.text = "ВИДЕО И РАЗРЕШЕНИЕ"
+	vis_hdr.add_theme_font_size_override("font_size", 12)
+	vis_hdr.modulate = Color(0.96, 0.84, 0.44)
+	page.add_child(vis_hdr)
 
 	_res_btn = Button.new()
 	_res_btn.text = "2D Рендер: 480×270 (F2)"
 	_res_btn.pressed.connect(func() -> void: emit_signal("toggle_resolution_requested"))
-	vbox.add_child(_res_btn)
+	page.add_child(_res_btn)
 
-	var btn_quit := Button.new()
-	btn_quit.text = "Выход"
-	btn_quit.pressed.connect(func() -> void: get_tree().quit())
-	vbox.add_child(btn_quit)
+	var ctrl_hdr := Label.new()
+	ctrl_hdr.text = "УПРАВЛЕНИЕ"
+	ctrl_hdr.add_theme_font_size_override("font_size", 12)
+	ctrl_hdr.modulate = Color(0.56, 0.86, 1.0)
+	page.add_child(ctrl_hdr)
 
 	var controls := Label.new()
 	controls.text = (
@@ -1357,27 +1563,386 @@ func _build_pause_menu() -> void:
 		+ "Shift+Колесо / 1-2 — Оружие | Q/E + Колесо Вверх/Вниз — Навыки\n"
 		+ "Z/X или ←/→ — листать 4 ячейки пояса | R — применить | Пробел — уворот | Ctrl — стелс\n"
 		+ "ЛКМ — комбо / Удерж. ЛКМ — тяжёлый / Казнь | ПКМ — парирование/блок\n"
-		+ "Идеальный уворот или парирование → ЛКМ: КОНТРАТАКА (с рывком)\n"
-		+ "ПКМ + ЛКМ при 100% Ядра ОК: УЛЬТИМЕЙТ (смесь Души и Реликвии)\n"
-		+ "На паузе можно переставлять пояс, но нельзя есть и пить (только в живом мире)"
+		+ "Идеальный уворот или парирование → ЛКМ: КОНТРАТАКА | ПКМ + ЛКМ при 100% Ядра ОК: УЛЬТИМЕЙТ"
 	)
-	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controls.add_theme_font_size_override("font_size", 11)
-	controls.modulate = Color(0.72, 0.76, 0.82)
-	vbox.add_child(controls)
+	controls.modulate = Color(0.76, 0.80, 0.86)
+	page.add_child(controls)
+
+	page.add_child(HSeparator.new())
+
+	var act_hdr := Label.new()
+	act_hdr.text = "ДЕЙСТВИЯ СЕССИИ"
+	act_hdr.add_theme_font_size_override("font_size", 12)
+	act_hdr.modulate = Color(0.92, 0.72, 0.48)
+	page.add_child(act_hdr)
+
+	var btn_restart := Button.new()
+	btn_restart.text = "Возродиться у Костра (Backspace)"
+	btn_restart.pressed.connect(func() -> void:
+		_toggle_pause()
+		emit_signal("restart_requested")
+	)
+	page.add_child(btn_restart)
+
+	var btn_full_reset := Button.new()
+	btn_full_reset.text = "Сбросить мир заново (Новая попытка)"
+	btn_full_reset.pressed.connect(func() -> void:
+		_toggle_pause()
+		emit_signal("full_reset_requested")
+	)
+	page.add_child(btn_full_reset)
+
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(spacer)
+
+	var btn_quit := Button.new()
+	btn_quit.text = "Выход из игры"
+	btn_quit.custom_minimum_size = Vector2(0.0, 34.0)
+	btn_quit.modulate = Color(1.0, 0.65, 0.65)
+	btn_quit.pressed.connect(func() -> void: get_tree().quit())
+	page.add_child(btn_quit)
+
+
+func _set_pause_tab(tab_idx: int) -> void:
+	_pause_active_tab = clampi(tab_idx, 0, _pause_tab_pages.size() - 1)
+	for i in range(_pause_tab_pages.size()):
+		_pause_tab_pages[i].visible = (i == _pause_active_tab)
+	for i in range(_pause_tab_btns.size()):
+		var b := _pause_tab_btns[i]
+		b.modulate = Color(1.0, 0.88, 0.48) if i == _pause_active_tab else Color(0.76, 0.80, 0.86)
+	if _pause_picker_panel != null:
+		_pause_picker_panel.visible = false
+	if _pause_active_tab == 0:
+		_refresh_pause_char_page()
+	elif _pause_active_tab == 1:
+		_set_inventory_subtab(_inv_subtab)
+
+
+func _refresh_pause_char_page() -> void:
+	if _last_player == null or not is_instance_valid(_last_player):
+		return
+	var c := _last_player.cores
+	var ult := _last_player.get_active_ultimate()
+	if _pause_stats_label != null:
+		var ult_status := "ГОТОВ [ПКМ+ЛКМ]" if c.is_ultimate_ready() else ("%d%%" % int(round(c.get_core_ratio("focus") * 100.0)))
+		var relic_status := "Открыта [E]" if c.relic_unlocked else "Не найдена (сундук Зоны 2)"
+		_pause_stats_label.text = (
+			"Главная Душа: Душа Воина\n"
+			+ "Реликвия Мага: %s\n\n" % relic_status
+			+ "Здоровье (ОЗ): %d / %d\n" % [int(round(c.hp)), int(round(c.max_hp))]
+			+ "Ядро ОЗ (×%.1f): %d / %d (%d%%)\n" % [c.hp_core_capacity_mult, int(round(c.hp_core)), int(round(c.get_core_max("hp"))), int(round(c.get_core_ratio("hp") * 100.0))]
+			+ "Стамина: %d / %d  |  Ядро Стам: %d%%\n" % [int(round(c.stamina)), int(round(c.max_stamina)), int(round(c.get_core_ratio("stamina") * 100.0))]
+			+ "Шкала ОК: %d / %d  |  Ядро ОК (Ульт): %s\n" % [int(round(c.focus)), int(round(c.max_focus)), ult_status]
+			+ "Золото: %d" % c.gold
+		)
+
+	if _last_player.current_weapon != null and _pause_char_weapon_icon != null:
+		var wid := _last_player.current_weapon.id
+		_pause_char_weapon_icon.region = _icon_rect("weapon_ash_greataxe" if wid == "ash_greataxe" else "weapon_north_sword")
+		_pause_char_weapon_icon.queue_redraw()
+		_pause_char_weapon_label.text = "%s — %s" % [_last_player.current_weapon.display_name, _last_player.current_weapon.passive_desc]
+
+	if _pause_skills_label != null:
+		var q_act := _last_player.get_active_q_skill()
+		var q_lines: Array[String] = []
+		for q in _last_player.q_skills:
+			var mark := "▶ " if str(q.get("id", "")) == str(q_act.get("id", "")) else "  • "
+			q_lines.append("%s[Q] %s (%d ОК)" % [mark, str(q.get("name", "")), int(q.get("cost", 0))])
+		var e_lines: Array[String] = []
+		if c.relic_unlocked:
+			var e_act := _last_player.get_active_e_skill()
+			for e in _last_player.e_skills:
+				var mark := "▶ " if str(e.get("id", "")) == str(e_act.get("id", "")) else "  • "
+				e_lines.append("%s[E] %s (%d ОК)" % [mark, str(e.get("name", "")), int(e.get("cost", 0))])
+		else:
+			e_lines.append("  • [E] Заблокировано (нужна Реликвия Мага)")
+		_pause_skills_label.text = (
+			"Навыки Главной Души (Q, колесо вверх):\n"
+			+ "\n".join(q_lines)
+			+ "\n\nНавыки Реликвии (E, колесо вниз):\n"
+			+ "\n".join(e_lines)
+			+ "\n\nУльтимейт [ПКМ+ЛКМ]: %s (%s)" % [str(ult.get("name", "")), str(ult.get("subtitle", ""))]
+		)
+
+	for i in range(mini(_pause_quick_slots.size(), ResourceCores2D.QUICK_SLOT_COUNT)):
+		var entry: Dictionary = _pause_quick_slots[i]
+		var ic: IconSpriteControl = entry["icon"]
+		var lb: Label = entry["lbl"]
+		var it := c.get_quick_slot_item(i)
+		if it.is_empty():
+			ic.visible = false
+			lb.text = "[%d] Пусто" % (i + 1)
+			lb.modulate = Color(0.58, 0.62, 0.70)
+		else:
+			ic.visible = true
+			ic.region = _icon_rect(str(it.get("icon", "item_bandage")))
+			ic.queue_redraw()
+			var tot := c.get_item_total_count(str(it.get("id", "")))
+			lb.text = "[%d] %s (%d)" % [i + 1, str(it.get("name", "")), tot]
+			lb.modulate = Color(0.96, 0.92, 0.82)
+
+
+func _open_quick_slot_picker(slot_idx: int) -> void:
+	if _last_player == null or not is_instance_valid(_last_player):
+		return
+	_pause_edit_slot = slot_idx
+	_pause_picker_title.text = "Выбери предмет для ячейки [%d]:" % (slot_idx + 1)
+	for ch in _pause_picker_grid.get_children():
+		ch.queue_free()
+
+	var c := _last_player.cores
+	for it in c.belt_items:
+		var iid := str(it.get("id", ""))
+		var tot := c.get_item_total_count(iid)
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(180.0, 28.0)
+		btn.add_theme_font_size_override("font_size", 10)
+		var tag := " [вне боя]" if not bool(it.get("combat_allowed", true)) else ""
+		btn.text = "%s (%d)%s" % [str(it.get("name", "")), tot, tag]
+		btn.pressed.connect(func() -> void:
+			c.set_quick_slot(slot_idx, iid)
+			_pause_picker_panel.visible = false
+			_refresh_pause_char_page()
+			_sync_belt_cells(_last_player)
+		)
+		_pause_picker_grid.add_child(btn)
+
+	var clear_btn := Button.new()
+	clear_btn.custom_minimum_size = Vector2(180.0, 28.0)
+	clear_btn.add_theme_font_size_override("font_size", 10)
+	clear_btn.text = "× Очистить ячейку"
+	clear_btn.pressed.connect(func() -> void:
+		c.set_quick_slot(slot_idx, "")
+		_pause_picker_panel.visible = false
+		_refresh_pause_char_page()
+		_sync_belt_cells(_last_player)
+	)
+	_pause_picker_grid.add_child(clear_btn)
+	_pause_picker_panel.visible = true
+
+
+func _set_inventory_subtab(sub_id: String) -> void:
+	_inv_subtab = sub_id
+	var order: Array[String] = ["consumable", "weapon", "key", "material"]
+	for i in range(mini(_inv_subtab_btns.size(), order.size())):
+		_inv_subtab_btns[i].modulate = Color(1.0, 0.88, 0.48) if order[i] == sub_id else Color(0.76, 0.80, 0.86)
+	_refresh_inventory_list()
+
+
+func _get_inventory_entries(sub_id: String) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	if _last_player == null or not is_instance_valid(_last_player):
+		return entries
+	var c := _last_player.cores
+	match sub_id:
+		"consumable":
+			for it in c.belt_items:
+				var iid := str(it.get("id", ""))
+				var in_belt := int(it.get("charges", 0))
+				var in_stash := int(c.stash.get(iid, 0))
+				entries.append({
+					"id": iid,
+					"kind": "consumable",
+					"name": str(it.get("name", "")),
+					"icon": str(it.get("icon", "item_bandage")),
+					"count": in_belt + in_stash,
+					"meta": "В поясе: %d/%d  |  В запасе: %d  |  %s" % [
+						in_belt,
+						int(it.get("max_charges", 1)),
+						in_stash,
+						"Можно в бою" if bool(it.get("combat_allowed", true)) else "Только вне боя",
+					],
+					"desc": str(it.get("desc", "")),
+					"combat_allowed": bool(it.get("combat_allowed", true)),
+				})
+		"weapon":
+			var weapon_ids: Array[String] = ["north_sword", "ash_greataxe"]
+			for wid in weapon_ids:
+				var w: WeaponDb2D.WeaponDef = WeaponDb2D.get_weapon(wid)
+				var eq: bool = (_last_player.current_weapon != null and _last_player.current_weapon.id == wid)
+				entries.append({
+					"id": wid,
+					"kind": "weapon",
+					"name": w.display_name + (" [В руках]" if eq else ""),
+					"icon": "weapon_ash_greataxe" if wid == "ash_greataxe" else "weapon_north_sword",
+					"count": 1,
+					"equipped": eq,
+					"meta": "Пассив: %s  |  Оффхэнд: %s" % [w.passive_name, "Щит" if w.has_offhand_shield else "Двуручный хват"],
+					"desc": "%s\nКонтратаки: %s / %s." % [w.passive_desc, w.dodge_counter_name, w.parry_counter_name],
+				})
+		"key":
+			entries.append({
+				"id": "soul_warrior",
+				"kind": "key",
+				"name": "Душа Воина",
+				"icon": "vessel_full",
+				"count": 1,
+				"meta": "Ключевой предмет — Главная Душа",
+				"desc": "Основная Душа Сосуда. Открывает навыки [Q] (Рассечение Земли, Железный Натиск) и базовый Ультимейт «Раскол Стали».",
+			})
+			if c.relic_unlocked:
+				entries.append({
+					"id": "mage_relic",
+					"kind": "key",
+					"name": "Реликвия Мага",
+					"icon": "icon_relic",
+					"count": 1,
+					"meta": "Ключевой предмет — Реликвия Саб-класса [E]",
+					"desc": "Открывает заклинания [E] (Искра Пепла, Морозный Шип) и преобразует Ультимейт [ПКМ+ЛКМ] в стихийную связку.",
+				})
+		"material":
+			if c.meat_count > 0:
+				entries.append({
+					"id": "mat_meat",
+					"kind": "material",
+					"name": "Сырая оленина",
+					"icon": "ing_meat",
+					"count": c.meat_count,
+					"meta": "Материал для будущего крафта у Костра",
+					"desc": "Свежее мясо северного зверя. Понадобится для походного крафта у Костра Пепла.",
+				})
+			if c.herb_count > 0:
+				entries.append({
+					"id": "mat_herb",
+					"kind": "material",
+					"name": "Северные травы",
+					"icon": "ing_herb",
+					"count": c.herb_count,
+					"meta": "Материал для будущего крафта у Костра",
+					"desc": "Морозостойкие коренья и травы. Понадобятся для алхимии и варки настоек у Костра.",
+				})
+	return entries
+
+
+func _refresh_inventory_list() -> void:
+	for ch in _inv_list_vbox.get_children():
+		ch.queue_free()
+	var entries := _get_inventory_entries(_inv_subtab)
+	if entries.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "В этой категории пока пусто."
+		empty_lbl.add_theme_font_size_override("font_size", 11)
+		empty_lbl.modulate = Color(0.60, 0.64, 0.72)
+		_inv_list_vbox.add_child(empty_lbl)
+		_inv_selected_id = ""
+		_refresh_inventory_detail(entries)
+		return
+
+	var found_sel := false
+	for e in entries:
+		if str(e["id"]) == _inv_selected_id:
+			found_sel = true
+			break
+	if not found_sel:
+		_inv_selected_id = str(entries[0]["id"])
+
+	for e in entries:
+		var eid := str(e["id"])
+		var cnt := int(e["count"])
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(0.0, 32.0)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.text = "      %s  ×%d" % [str(e["name"]), cnt] if str(e["kind"]) != "weapon" else ("      " + str(e["name"]))
+		if eid == _inv_selected_id:
+			btn.modulate = Color(1.0, 0.90, 0.56)
+		elif cnt <= 0:
+			btn.modulate = Color(0.56, 0.58, 0.64)
+		var ic := IconSpriteControl.new(_ui_tex, _icon_rect(str(e["icon"])), 18.0)
+		ic.position = Vector2(6.0, 7.0)
+		btn.add_child(ic)
+		btn.pressed.connect(func() -> void:
+			_inv_selected_id = eid
+			_refresh_inventory_list()
+		)
+		_inv_list_vbox.add_child(btn)
+
+	_refresh_inventory_detail(entries)
+
+
+func _refresh_inventory_detail(entries: Array[Dictionary]) -> void:
+	var sel: Dictionary = {}
+	for e in entries:
+		if str(e["id"]) == _inv_selected_id:
+			sel = e
+			break
+	if sel.is_empty():
+		_inv_detail_icon.visible = false
+		_inv_detail_name.text = "Ничего не выбрано"
+		_inv_detail_meta.text = ""
+		_inv_detail_desc.text = ""
+		_inv_use_btn.visible = false
+		_inv_equip_btn.visible = false
+		_inv_assign_row.visible = false
+		return
+
+	_inv_detail_icon.visible = true
+	_inv_detail_icon.region = _icon_rect(str(sel["icon"]))
+	_inv_detail_icon.queue_redraw()
+	_inv_detail_name.text = str(sel["name"])
+	_inv_detail_meta.text = str(sel["meta"])
+	_inv_detail_desc.text = str(sel["desc"])
+
+	var kind := str(sel["kind"])
+	if kind == "consumable":
+		var cnt := int(sel["count"])
+		var combat_blocked := _last_player != null and _last_player.in_combat and not bool(sel.get("combat_allowed", true))
+		_inv_use_btn.visible = true
+		_inv_use_btn.disabled = (cnt <= 0 or combat_blocked)
+		_inv_use_btn.text = "Нельзя есть в бою" if combat_blocked else ("Нет зарядов" if cnt <= 0 else "Использовать (с анимацией в мире)")
+		_inv_equip_btn.visible = false
+		_inv_assign_row.visible = true
+		for i in range(mini(_inv_assign_slot_btns.size(), ResourceCores2D.QUICK_SLOT_COUNT)):
+			var cur_q: String = _last_player.cores.quick_slots[i] if (_last_player != null and i < _last_player.cores.quick_slots.size()) else ""
+			_inv_assign_slot_btns[i].disabled = (cur_q == _inv_selected_id)
+	elif kind == "weapon":
+		_inv_use_btn.visible = false
+		_inv_assign_row.visible = false
+		_inv_equip_btn.visible = true
+		_inv_equip_btn.disabled = bool(sel.get("equipped", false))
+	else:
+		_inv_use_btn.visible = false
+		_inv_equip_btn.visible = false
+		_inv_assign_row.visible = false
+
+
+func _on_inventory_use_pressed() -> void:
+	if _inv_selected_id == "" or _last_player == null:
+		return
+	var target_id := _inv_selected_id
+	_toggle_pause()
+	emit_signal("inventory_use_item_requested", target_id)
+
+
+func _on_inventory_equip_pressed() -> void:
+	if _inv_selected_id == "":
+		return
+	emit_signal("weapon_equip_requested", _inv_selected_id)
+	_refresh_inventory_list()
+
+
+func _assign_selected_to_quick_slot(slot_idx: int) -> void:
+	if _last_player == null or _inv_selected_id == "":
+		return
+	_last_player.cores.set_quick_slot(slot_idx, _inv_selected_id)
+	_sync_belt_cells(_last_player)
+	_refresh_inventory_list()
 
 
 func _build_bonfire_menu() -> void:
 	_bonfire_overlay = ColorRect.new()
 	_bonfire_overlay.color = Color(0.04, 0.03, 0.03, 0.84)
 	_bonfire_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bonfire_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_bonfire_overlay.visible = false
 	add_child(_bonfire_overlay)
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_CENTER)
-	vbox.position = Vector2(-250.0, -210.0)
-	vbox.custom_minimum_size = Vector2(500.0, 420.0)
+	vbox.position = Vector2(-260.0, -195.0)
+	vbox.custom_minimum_size = Vector2(520.0, 390.0)
 	vbox.add_theme_constant_override("separation", 8)
 	_bonfire_overlay.add_child(vbox)
 
@@ -1389,7 +1954,7 @@ func _build_bonfire_menu() -> void:
 	vbox.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "Отдых завершён: Шкалы 100%, Ядра HP/Стам ≥ 55%, Ядро ОК копится в бою."
+	sub.text = "Нажмите «Отдохнуть», чтобы обновить карту, врагов и восстановить силы."
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_size_override("font_size", 11)
 	sub.modulate = Color(0.84, 0.82, 0.76)
@@ -1401,39 +1966,30 @@ func _build_bonfire_menu() -> void:
 	_bonfire_cores_label.modulate = Color(0.95, 0.84, 0.44)
 	vbox.add_child(_bonfire_cores_label)
 
-	_bonfire_ing_label = Label.new()
-	_bonfire_ing_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_bonfire_ing_label.add_theme_font_size_override("font_size", 11)
-	_bonfire_ing_label.modulate = Color(0.74, 0.88, 0.78)
-	vbox.add_child(_bonfire_ing_label)
-
-	var btn_venison := Button.new()
-	btn_venison.text = "Приготовить: Жареная оленина [1 Оленина] (HP/Стам 100% + Золотое Ядро HP)"
-	btn_venison.pressed.connect(func() -> void: emit_signal("bonfire_meal_requested", "venison"))
-	vbox.add_child(btn_venison)
-
-	var btn_stew := Button.new()
-	btn_stew.text = "Приготовить: Северная похлёбка [1 Оленина + 1 Травы] (HP/Стам 100% + Золотой буфер ОК)"
-	btn_stew.pressed.connect(func() -> void: emit_signal("bonfire_meal_requested", "stew"))
-	vbox.add_child(btn_stew)
+	var btn_rest := Button.new()
+	btn_rest.text = "Отдохнуть (Шкалы 100%, все Ядра ≥ 50%, респаун врагов)"
+	btn_rest.custom_minimum_size = Vector2(0.0, 34.0)
+	btn_rest.pressed.connect(func() -> void: emit_signal("bonfire_rest_requested"))
+	vbox.add_child(btn_rest)
 
 	var btn_soul := Button.new()
-	btn_soul.text = "Закалка и Душа (Следующий этап MVP)"
+	btn_soul.text = "Закалка Сосуда и Боевая Мощь (Бусины / Воспоминания — скоро)"
 	btn_soul.disabled = true
 	vbox.add_child(btn_soul)
 
-	var btn_meditate := Button.new()
-	btn_meditate.text = "Медитация: Возврат Души (Следующий этап MVP)"
-	btn_meditate.disabled = true
-	vbox.add_child(btn_meditate)
+	var btn_craft := Button.new()
+	btn_craft.text = "Крафт у костра (скоро)"
+	btn_craft.disabled = true
+	vbox.add_child(btn_craft)
 
-	var btn_reflect := Button.new()
-	btn_reflect.text = "Отражение Битвы: Реванш с боссом (Следующий этап MVP)"
-	btn_reflect.disabled = true
-	vbox.add_child(btn_reflect)
+	var btn_time := Button.new()
+	btn_time.text = "Перемотка времени — сутки (скоро)"
+	btn_time.disabled = true
+	vbox.add_child(btn_time)
 
 	var btn_leave := Button.new()
 	btn_leave.text = "Встать от костра [F / Esc]"
+	btn_leave.custom_minimum_size = Vector2(0.0, 32.0)
 	btn_leave.pressed.connect(close_bonfire_menu)
 	vbox.add_child(btn_leave)
 
@@ -1442,13 +1998,14 @@ func _build_merchant_menu() -> void:
 	_merchant_overlay = ColorRect.new()
 	_merchant_overlay.color = Color(0.03, 0.04, 0.05, 0.85)
 	_merchant_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_merchant_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_merchant_overlay.visible = false
 	add_child(_merchant_overlay)
 
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_CENTER)
-	vbox.position = Vector2(-240.0, -220.0)
-	vbox.custom_minimum_size = Vector2(480.0, 440.0)
+	vbox.position = Vector2(-280.0, -220.0)
+	vbox.custom_minimum_size = Vector2(560.0, 440.0)
 	vbox.add_theme_constant_override("separation", 7)
 	_merchant_overlay.add_child(vbox)
 
@@ -1460,7 +2017,7 @@ func _build_merchant_menu() -> void:
 	vbox.add_child(title)
 
 	var quote := Label.new()
-	quote.text = "«Холод пробирает до костей, путник. Запасись едой и солью, прежде чем идти к туману.»"
+	quote.text = "«Холод пробирает до костей, путник. Запасись леденцами, едой и солью.»"
 	quote.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	quote.add_theme_font_size_override("font_size", 11)
 	quote.modulate = Color(0.76, 0.78, 0.84)
@@ -1475,12 +2032,26 @@ func _build_merchant_menu() -> void:
 	var tmp_cores := ResourceCores2D.new()
 	for entry in tmp_cores.get_merchant_catalog():
 		var item_id: String = str(entry["id"])
+		var item_name: String = str(entry["name"])
+		var desc: String = str(entry["desc"])
+		var icon_tag: String = str(entry["icon"])
 		var price: int = int(entry["price"])
 		var btn := Button.new()
-		btn.text = "%s — %d Золота (%s)" % [str(entry["name"]), price, str(entry["desc"])]
+		btn.custom_minimum_size = Vector2(0.0, 32.0)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.text = "      %s — %d з.  |  %s" % [item_name, price, desc]
+		var ic := IconSpriteControl.new(_ui_tex, _icon_rect(icon_tag), 18.0)
+		ic.position = Vector2(7.0, 7.0)
+		btn.add_child(ic)
 		btn.pressed.connect(func() -> void: emit_signal("merchant_buy_requested", item_id))
 		vbox.add_child(btn)
-		_merchant_buttons.append({"btn": btn, "price": price})
+		_merchant_buttons.append({
+			"btn": btn,
+			"id": item_id,
+			"name": item_name,
+			"desc": desc,
+			"price": price,
+		})
 
 	var btn_close := Button.new()
 	btn_close.text = "Отойти [F / Esc]"

@@ -1599,6 +1599,16 @@ def generate_ui_icons() -> Path:
         fill_rect(im, 7, 9, 2, 2, OUTLINE)
         return add_outline(im)
 
+    def icon_north_candy() -> np.ndarray:
+        im = new_canvas(w, h)
+        # Crystalline northern candy/lozenge wrapped in parchment tails
+        draw_line(im, 2, 11, 4, 9, (198, 214, 232, 255), 2)
+        draw_line(im, 11, 4, 13, 2, (198, 214, 232, 255), 2)
+        fill_ellipse(im, 8, 8, 4.0, 4.0, (74, 186, 238, 255))
+        fill_ellipse(im, 7, 7, 2.2, 2.2, (186, 242, 255, 255))
+        draw_line(im, 6, 10, 10, 6, (245, 252, 255, 255), 1)
+        return add_outline(im)
+
     specs = [
         ("core_hp", icon_heart()),
         ("core_stamina", icon_spark()),
@@ -1634,6 +1644,7 @@ def generate_ui_icons() -> Path:
         ("icon_stealth", icon_stealth()),
         ("icon_counter", icon_counter()),
         ("icon_lock", icon_lock()),
+        ("item_north_candy", icon_north_candy()),
     ]
     for idx, (tname, im) in enumerate(specs, start=1):
         p = save_png(im, idir / f"{tname}.png")
