@@ -170,3 +170,22 @@ rig.set_paperdoll_layer("armor", "armor_medium")
 # Снять броню (останется базовое тело Paperdoll):
 rig.clear_paperdoll_layer("armor")
 ```
+
+---
+
+## 8. Автоматическая синхронизация через PixelLab API / MCP
+
+В проект добавлен CLI-мост [pixellab_api_sync.py](file:///c:/Users/Onigiri/Downloads/docs/Projects/Godot/project-snow/tools/pixellab_api_sync.py), который хранит все промпты и настройки из этого гайда и связывает их с [import_pixellab.py](file:///c:/Users/Onigiri/Downloads/docs/Projects/Godot/project-snow/tools/import_pixellab.py):
+
+```powershell
+# Проверить готовность всех пресетов и сокетов без траты кредитов:
+python tools/pixellab_api_sync.py --dry-run
+
+# Запросить генерацию через PixelLab API v2 (при заданном PIXELLAB_API_KEY в окружении или .env):
+python tools/pixellab_api_sync.py --preset hero_warrior
+
+# Импортировать скачанный архив в проект с сохранением сокетов и Normal Maps (*_n.png):
+python tools/pixellab_api_sync.py --import-zip "C:\Downloads\hero_warrior.zip" --name hero_warrior
+```
+
+При наличии подписки PixelLab также можно подключить официальный **PixelLab MCP-сервер** (`https://api.pixellab.ai/mcp`) с токеном `PIXELLAB_API_KEY`, чтобы агент запрашивал генерации напрямую и сразу прогонял их через `import_pixellab.py`.
