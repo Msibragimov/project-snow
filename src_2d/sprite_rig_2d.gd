@@ -76,6 +76,36 @@ class ShockwaveRing2D extends Node2D:
 			draw_polyline(inner_pts, col2, 1.0, false)
 
 
+class PerilousRune2D extends Node2D:
+	var duration: float = 0.48
+	var _t: float = 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= duration:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var u := clampf(_t / maxf(duration, 0.01), 0.0, 1.0)
+		var alpha := 1.0 if u < 0.72 else clampf((1.0 - u) / 0.28, 0.0, 1.0)
+		var pulse := 1.0 + 0.16 * sin(_t * 26.0)
+		var r := 7.0 * pulse
+		var diamond := PackedVector2Array([
+			Vector2(0.0, -r),
+			Vector2(r, 0.0),
+			Vector2(0.0, r),
+			Vector2(-r, 0.0),
+			Vector2(0.0, -r),
+		])
+		draw_colored_polygon(diamond, Color(0.18, 0.03, 0.05, 0.78 * alpha))
+		draw_polyline(diamond, Color(1.0, 0.24, 0.20, 0.96 * alpha), 1.6, false)
+		var core_col := Color(1.0, 0.86, 0.38, alpha)
+		draw_line(Vector2(0.0, -r * 0.52), Vector2(0.0, r * 0.16), core_col, 1.8)
+		draw_rect(Rect2(-1.0, r * 0.30, 2.0, 2.0), core_col, true)
+
+
 func setup(asset_name: String, is_enemy: bool = false, default_weapon: String = "", default_offhand: String = "") -> void:
 	_rng.randomize()
 	_meta = _load_meta(asset_name)
@@ -163,7 +193,7 @@ func set_paperdoll_layer(slot_name: String, asset_name: String, z_offset: int = 
 	if body_sprite != null and is_instance_valid(body_sprite):
 		move_child(spr, mini(get_child_count() - 1, body_sprite.get_index() + 1))
 	_armor_layers[slot_name] = {"sprite": spr, "meta": meta}
-	_sync_paperdoll_layers(_last_full_tag, _last_local_idx, _last_flip_h)
+	_sync_paperdoll_layers(_last_full_tag, _last_local_idx, _last_flip_h, Vector2.ZERO, Vector2.ONE)
 
 
 func clear_paperdoll_layer(slot_name: String) -> void:
@@ -176,7 +206,7 @@ func clear_paperdoll_layer(slot_name: String) -> void:
 	_armor_layers.erase(slot_name)
 
 
-func _sync_paperdoll_layers(full_tag: String, local_offset: int, flip_h: bool) -> void:
+func _sync_paperdoll_layers(full_tag: String, local_offset: int, flip_h: bool, body_offset: Vector2, body_scale: Vector2) -> void:
 	for slot_key in _armor_layers.keys():
 		var entry: Dictionary = _armor_layers[slot_key]
 		var spr: Sprite2D = entry.get("sprite", null) as Sprite2D
@@ -204,6 +234,9 @@ func _sync_paperdoll_layers(full_tag: String, local_offset: int, flip_h: bool) -
 		var l_row := l_idx / l_cols
 		spr.region_rect = Rect2(l_col * l_fw, l_row * l_fh, l_fw, l_fh)
 		spr.flip_h = flip_h
+		var base_l_pos := Vector2(0.0, -(float(l_fh) * 0.5 - FOOT_MARGIN))
+		spr.position = (base_l_pos + body_offset).round()
+		spr.scale = body_scale
 		spr.visible = true
 
 
@@ -265,8 +298,13 @@ func set_pose(
 
 	var full_tag := "%s_%s" % [anim_base, dir_name]
 	var tags: Dictionary = _meta.get("tags", {})
+	var use_recovery_last_frame := false
 	if not tags.has(full_tag):
-		full_tag = "idle_%s" % dir_name
+		if anim_base == "recovery" and tags.has("attack_%s" % dir_name):
+			full_tag = "attack_%s" % dir_name
+			use_recovery_last_frame = true
+		else:
+			full_tag = "idle_%s" % dir_name
 	if not tags.has(full_tag):
 		return
 
@@ -275,7 +313,9 @@ func set_pose(
 	var f_to := int(t_info["to"])
 	var count := maxi(1, f_to - f_from + 1)
 
-	if normalized_progress >= 0.0:
+	if use_recovery_last_frame:
+		_frame_idx = f_to
+	elif normalized_progress >= 0.0:
 		var local_i := clampi(int(floor(clampf(normalized_progress, 0.0, 0.999) * float(count))), 0, count - 1)
 		_frame_idx = f_from + local_i
 	else:
@@ -297,12 +337,62 @@ func set_pose(
 	var cols := maxi(1, int(_meta.get("cols", 17)))
 	var col := _frame_idx % cols
 	var row := _frame_idx / cols
+
+	# Sakurai 3-phase combat kinematics (Fast Lead-In -> Apex Hold -> Pre-Strike Snap -> Follow-Through)
+	var base_body_pos := Vector2(0.0, -(float(fh) * 0.5 - FOOT_MARGIN))
+	var body_offset := Vector2.ZERO
+	var body_scale := Vector2.ONE
+	var socket_reach_offset := Vector2.ZERO
+	var dynamic_weapon_deg := weapon_angle_deg
+	var use_dynamic_curve := false
+
+	if normalized_progress >= 0.0:
+		var p := clampf(normalized_progress, 0.0, 1.0)
+		var face_n := _facing.normalized() if _facing.length_squared() > 0.0001 else Vector2(0.0, 1.0)
+		if anim_base == "windup" or anim_base == "windup_cleave" or anim_base == "windup_slam":
+			use_dynamic_curve = true
+			var max_pull_deg := -118.0 if anim_base == "windup_slam" else -102.0
+			var lift_y := -5.5 if anim_base == "windup_slam" else -3.0
+			if p < 0.26:
+				var t1 := 1.0 - pow(1.0 - (p / 0.26), 2.2)
+				dynamic_weapon_deg += lerpf(0.0, max_pull_deg * 0.88, t1)
+				body_offset = -face_n * (3.5 * t1) + Vector2(0.0, 1.0 * t1)
+				body_scale = Vector2(1.0 + 0.06 * t1, 1.0 - 0.06 * t1)
+				socket_reach_offset = Vector2(-3.5 * t1, (lift_y + 0.5) * t1)
+			elif p < 0.84:
+				var t2 := (p - 0.26) / 0.58
+				dynamic_weapon_deg += lerpf(max_pull_deg * 0.88, max_pull_deg, t2)
+				body_offset = -face_n * (3.5 + 1.0 * t2) + Vector2(0.0, 1.0)
+				body_scale = Vector2(1.07, 0.93)
+				socket_reach_offset = Vector2(-4.0, lift_y)
+			else:
+				var t3 := pow((p - 0.84) / 0.16, 1.8)
+				dynamic_weapon_deg += lerpf(max_pull_deg, -32.0, t3)
+				body_offset = (-face_n * 4.5).lerp(face_n * 1.5, t3)
+				body_scale = Vector2(lerpf(1.07, 0.96, t3), lerpf(0.93, 1.04, t3))
+				socket_reach_offset = Vector2(lerpf(-4.0, 1.5, t3), lerpf(lift_y, 0.0, t3))
+		elif anim_base == "attack":
+			use_dynamic_curve = true
+			var t_swing := 1.0 - pow(1.0 - p, 2.0)
+			dynamic_weapon_deg += lerpf(-28.0, 74.0, t_swing)
+			body_offset = face_n * (4.0 * sin(p * PI))
+			body_scale = Vector2(lerpf(1.07, 1.0, p), lerpf(0.94, 1.0, p))
+			socket_reach_offset = Vector2(4.5 * (1.0 - p * 0.4), 1.0)
+		elif anim_base == "recovery":
+			use_dynamic_curve = true
+			var t_rec := 1.0 - pow(1.0 - p, 2.0)
+			dynamic_weapon_deg += lerpf(74.0, 0.0, t_rec)
+			body_offset = (face_n * 2.0).lerp(Vector2.ZERO, t_rec)
+			body_scale = Vector2.ONE
+
 	body_sprite.region_rect = Rect2(col * fw, row * fh, fw, fh)
 	body_sprite.flip_h = flip_h
+	body_sprite.position = (base_body_pos + body_offset).round()
+	body_sprite.scale = body_scale
 	_last_full_tag = full_tag
 	_last_local_idx = _frame_idx - f_from
 	_last_flip_h = flip_h
-	_sync_paperdoll_layers(full_tag, _last_local_idx, flip_h)
+	_sync_paperdoll_layers(full_tag, _last_local_idx, flip_h, body_offset, body_scale)
 
 	# Position weapons on parsed hand sockets
 	var sockets: Array = _meta.get("sockets", [])
@@ -320,11 +410,12 @@ func set_pose(
 			if flip_h:
 				sx = -sx
 			var sy := (float(arr[1]) + 0.5) - (float(fh) - FOOT_MARGIN)
-			weapon_sprite.position = Vector2(roundf(sx), roundf(sy))
+			var reach_x := -socket_reach_offset.x if flip_h else socket_reach_offset.x
+			weapon_sprite.position = Vector2(roundf(sx + reach_x), roundf(sy + socket_reach_offset.y))
 			weapon_sprite.z_index = -1 if behind else 1
 			weapon_sprite.scale.x = -1.0 if flip_h else 1.0
-			var base_ang := _base_weapon_angle(dir_name, flip_h, anim_base)
-			weapon_sprite.rotation = deg_to_rad(base_ang + (-weapon_angle_deg if flip_h else weapon_angle_deg))
+			var base_ang := _base_weapon_angle(dir_name, flip_h, anim_base, use_dynamic_curve)
+			weapon_sprite.rotation = deg_to_rad(base_ang + (-dynamic_weapon_deg if flip_h else dynamic_weapon_deg))
 		else:
 			weapon_sprite.visible = false
 
@@ -345,7 +436,7 @@ func set_pose(
 	_update_effects(delta)
 
 
-func _base_weapon_angle(dir_name: String, flip_h: bool, anim_base: String) -> float:
+func _base_weapon_angle(dir_name: String, flip_h: bool, anim_base: String, use_dynamic_curve: bool = false) -> float:
 	var ang := 0.0
 	match dir_name:
 		"s":
@@ -358,12 +449,13 @@ func _base_weapon_angle(dir_name: String, flip_h: bool, anim_base: String) -> fl
 			ang = 25.0
 		"n":
 			ang = -15.0
-	if anim_base == "windup" or anim_base == "windup_cleave" or anim_base == "windup_slam":
-		ang -= 65.0
-	elif anim_base == "attack":
-		ang += 58.0
-	elif anim_base == "block":
-		ang = 10.0
+	if not use_dynamic_curve:
+		if anim_base == "windup" or anim_base == "windup_cleave" or anim_base == "windup_slam":
+			ang -= 65.0
+		elif anim_base == "attack":
+			ang += 58.0
+		elif anim_base == "block":
+			ang = 10.0
 	return -ang if flip_h else ang
 
 
@@ -490,29 +582,71 @@ func spawn_parry_sparks() -> void:
 	play_slash("parry_sparks", Vector2.RIGHT, Color(1.0, 0.92, 0.55))
 
 
+# Искры дефлекта: точка контакта сдвинута к атакующему, два слоя частиц —
+# белые «раскалённые» быстрые искры конусом от врага и золотые медленные с гравитацией.
+func spawn_deflect_clash(toward: Vector2 = Vector2.ZERO) -> void:
+	var dir := toward.normalized() if toward.length_squared() > 0.0001 else Vector2.RIGHT
+	var contact := Vector2(0.0, -16.0) + Vector2(dir.x, dir.y * 0.5) * 9.0
+	# Белые: быстрые, узкий конус «отлёта» вбок от линии удара.
+	_spawn_pixel_burst(Color(1.0, 1.0, 0.92), 12, 150.0, contact, -dir, 75.0, 0.16, Vector2(0.0, 60.0), 1.0, 1.6)
+	# Золотые: шире, медленнее, падают.
+	_spawn_pixel_burst(Color(1.0, 0.80, 0.30), 18, 95.0, contact, -dir, 140.0, 0.34, Vector2(0.0, 220.0), 1.2, 2.2)
+	spawn_shockwave_ring(Color(1.0, 0.90, 0.50), 30.0, 0.16)
+	play_slash("parry_sparks", dir, Color(1.0, 0.96, 0.70))
+	_flash_timer = maxf(_flash_timer, 0.07)
+	if body_sprite != null:
+		body_sprite.modulate = Color(1.7, 1.55, 1.2, 1.0)
+
+
+func spawn_guard_sparks() -> void:
+	_spawn_pixel_burst(Color(0.76, 0.84, 0.94), 7, 52.0, Vector2(0.0, -14.0))
+
+
+func spawn_perilous_warning(duration: float = 0.48) -> void:
+	var fh := float(_meta.get("frame_h", 48))
+	var rune := PerilousRune2D.new()
+	rune.duration = duration
+	rune.position = Vector2(0.0, -(fh + 4.0))
+	rune.z_index = 8
+	add_child(rune)
+
+
 func spawn_hit_burst(color: Color = Color(0.75, 0.14, 0.16), count: int = 10) -> void:
 	_spawn_pixel_burst(color, count, 55.0, Vector2(0.0, -14.0))
 
 
-func _spawn_pixel_burst(col: Color, count: int, speed: float, origin: Vector2) -> void:
+func _spawn_pixel_burst(
+	col: Color,
+	count: int,
+	speed: float,
+	origin: Vector2,
+	direction: Vector2 = Vector2(0.0, -1.0),
+	spread_deg: float = 180.0,
+	lifetime: float = 0.28,
+	gravity: Vector2 = Vector2(0.0, 120.0),
+	scale_min: float = 1.5,
+	scale_max: float = 2.5
+) -> void:
 	var p := CPUParticles2D.new()
 	p.position = origin
 	p.emitting = true
 	p.one_shot = true
 	p.explosiveness = 1.0
 	p.amount = count
-	p.lifetime = 0.28
-	p.direction = Vector2(0.0, -1.0)
-	p.spread = 180.0
+	p.lifetime = lifetime
+	p.direction = direction
+	p.spread = spread_deg
 	p.initial_velocity_min = speed * 0.55
 	p.initial_velocity_max = speed
-	p.gravity = Vector2(0.0, 120.0)
-	p.scale_amount_min = 1.5
-	p.scale_amount_max = 2.5
+	p.gravity = gravity
+	p.damping_min = speed * 0.8
+	p.damping_max = speed * 1.6
+	p.scale_amount_min = scale_min
+	p.scale_amount_max = scale_max
 	p.color = col
 	p.z_index = 6
 	add_child(p)
-	get_tree().create_timer(0.45).timeout.connect(func() -> void:
+	get_tree().create_timer(0.45, false).timeout.connect(func() -> void:
 		if is_instance_valid(p):
 			p.queue_free()
 	)

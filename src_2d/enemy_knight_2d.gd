@@ -182,19 +182,23 @@ func _choose_and_start_attack(dist: float) -> void:
 	var roll := _rng.randf()
 	if dist > 44.0 or roll < 0.30:
 		_attack_kind = AttackKind.OVERHEAD_SLAM
-		_windup_duration = 0.68
+		_windup_duration = 0.74
 	elif roll < 0.65:
 		_attack_kind = AttackKind.WIDE_CLEAVE
-		_windup_duration = 0.54
+		_windup_duration = 0.58
 	else:
 		_attack_kind = AttackKind.DOUBLE_STEP_1
-		_windup_duration = 0.46
+		_windup_duration = 0.52
 
 	_did_hit_this_swing = false
 	_state = AIState.WINDUP
 	_state_timer = _windup_duration
+	if rig != null and _attack_kind == AttackKind.OVERHEAD_SLAM:
+		rig.spawn_perilous_warning(_windup_duration)
 	if sfx:
-		sfx.play("enemy_windup", 0.07, -3.0)
+		if _attack_kind == AttackKind.OVERHEAD_SLAM:
+			sfx.play("perilous_tell", 0.02, -1.0)
+		sfx.play("windup_knight", 0.04, -2.0)
 
 
 func _process_windup(delta: float) -> void:
@@ -235,7 +239,7 @@ func _process_attack_active(delta: float) -> void:
 				var pos_dmg := 38.0 if _attack_kind == AttackKind.OVERHEAD_SLAM else 24.0
 				var res: String = player_ref.call("receive_enemy_attack", dmg, pos_dmg, _facing, "", 0.0, self)
 				if res == "parried":
-					posture = minf(max_posture, posture + 28.0)
+					posture = minf(max_posture, posture + 28.0 * waver_posture_mult())
 					_posture_decay_delay = 2.0
 					if posture >= max_posture:
 						_trigger_posture_break(2.8)
@@ -247,11 +251,11 @@ func _process_attack_active(delta: float) -> void:
 	if _state_timer <= 0.0:
 		if _attack_kind == AttackKind.DOUBLE_STEP_1:
 			_attack_kind = AttackKind.DOUBLE_STEP_2
-			_windup_duration = 0.34
+			_windup_duration = 0.44
 			_state = AIState.WINDUP
 			_state_timer = _windup_duration
 			if sfx:
-				sfx.play("enemy_windup", 0.09, -4.0)
+				sfx.play("windup_knight", 0.06, -4.0)
 		else:
 			_state = AIState.RECOVERY
 			_state_timer = 0.72 if _attack_kind == AttackKind.OVERHEAD_SLAM else 0.50
@@ -261,7 +265,9 @@ func _process_attack_active(delta: float) -> void:
 func _process_recovery(delta: float) -> void:
 	_state_timer -= delta
 	velocity = velocity.lerp(Vector2.ZERO, 9.0 * delta)
-	rig.set_pose("attack", _facing, 1.0, 0.0, delta)
+	var rec_dur := 0.72 if _attack_kind == AttackKind.OVERHEAD_SLAM else 0.50
+	var prog := 1.0 - clampf(_state_timer / rec_dur, 0.0, 1.0)
+	rig.set_pose("recovery", _facing, prog, 0.0, delta)
 	if _state_timer <= 0.0:
 		_state = AIState.CHASE
 
@@ -282,12 +288,14 @@ func receive_attack(
 	var fwd := Vector2(_facing.x, _facing.y * 2.0).normalized()
 	var to_atk := Vector2(-push_dir.x, -push_dir.y * 2.0).normalized()
 	var hit_from_front := fwd.dot(to_atk) >= -0.15
-	var in_hyperarmor := _state == AIState.WINDUP or _state == AIState.ATTACK_ACTIVE
+	# Колебание снимает гиперброню.
+	var in_hyperarmor := (_state == AIState.WINDUP or _state == AIState.ATTACK_ACTIVE) and not is_wavering()
 
 	var can_guard_hit := (
 		was_alerted
 		and hit_from_front
 		and not in_hyperarmor
+		and not is_wavering()
 		and not atk.is_riposte
 		and not atk.is_backstab
 		and _state != AIState.POSTURE_BROKEN
@@ -319,17 +327,17 @@ func receive_attack(
 					_trigger_posture_break(2.8)
 					return {"broken": true, "stun_procced": false, "deflected": true}
 				_attack_kind = AttackKind.WIDE_CLEAVE
-				_windup_duration = 0.38
+				_windup_duration = 0.46
 				_did_hit_this_swing = false
 				_state = AIState.WINDUP
 				_state_timer = _windup_duration
 				if sfx:
-					sfx.play("enemy_windup", 0.10, -2.0)
+					sfx.play("windup_knight", 0.05, -2.0)
 				return {"broken": false, "stun_procced": false, "deflected": true}
 
 			return _apply_frontal_guard_block(damage, posture_dmg, stun_add, push_dir, atk, 2.2, 1.40)
 
-	var allow_stag := (atk.is_heavy or guard_crushed) and not in_hyperarmor
+	var allow_stag := (atk.is_heavy or guard_crushed or is_wavering()) and not in_hyperarmor
 	return _apply_direct_damage_and_statuses(
 		damage, posture_dmg, stun_add, push_dir, atk,
 		guard_crushed, 2.2, 1.40, allow_stag,

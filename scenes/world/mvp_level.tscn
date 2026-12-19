@@ -216,12 +216,12 @@ position = Vector2(-96, -304)
 [node name="RuneStone_01" parent="YSortRoot" unique_id=460737727 instance=ExtResource("22_7ldmf")]
 position = Vector2(-384, 32)
 interact_id = "r1"
-rune_text = "Руна Потока: Идеальный уворот [Пробел] или парирование [ПКМ] → [ЛКМ] для Контратаки и заряда Ядра ОК!"
+rune_text = "Руна Потока: Захват цели [СКМ / Tab] (смена цели рывком мыши или СКМ+WASD). Уворот [Пробел] имеет 2 заряда и возвращается за дефлект!"
 
 [node name="RuneStone_02" parent="YSortRoot" unique_id=348577888 instance=ExtResource("22_7ldmf")]
 position = Vector2(-288, 32)
 interact_id = "r2"
-rune_text = "Руна Ядер: 100% Ядра ОК открывает Ультимейт [ПКМ+ЛКМ]. На 0 ОК жди стана и Растерянности — не сиди в глухом блоке!"
+rune_text = "Руна Ядер: Казнь/Бэкстаб вытягивает +30% Ядра ОЗ для Перевязки [R]. 100% Ядра ОК даёт Поток Души (+15% к Стойке) и Ультимейт [ПКМ+ЛКМ]!"
 
 [node name="RuneStone_03" parent="YSortRoot" unique_id=2017211850 instance=ExtResource("22_7ldmf")]
 position = Vector2(-96, 128)
@@ -243,15 +243,15 @@ position = Vector2(16, 248)
 interact_id = "loot_z1"
 prompt_text = "[F] Обыскать тело (Паёк, Оленина, Золото)"
 loot_gold = 25
-loot_meat = 1
+loot_smoked_venison = 1
 loot_ration = 1
 
 [node name="Loot_Z2_Supplies" parent="YSortRoot" unique_id=777474517 instance=ExtResource("23_wowcp")]
 position = Vector2(336, 72)
 interact_id = "loot_z2"
-prompt_text = "[F] Подобрать припасы (Травы ×2, Антидот)"
+prompt_text = "[F] Подобрать припасы (Леденец, Антидот)"
 loot_gold = 20
-loot_herb = 2
+loot_north_candy = 1
 loot_antidote = 1
 
 [node name="FallingSnow" type="CPUParticles2D" parent="." unique_id=2096715030]

@@ -13,12 +13,11 @@ extends Node2D
 @export_group("Loot & Chest Rewards")
 @export var grants_relic: bool = false
 @export var loot_gold: int = 0
-@export var loot_meat: int = 0
-@export var loot_herb: int = 0
+@export var loot_smoked_venison: int = 0
+@export var loot_north_candy: int = 0
 @export var loot_ration: int = 0
 @export var loot_antidote: int = 0
 @export var loot_ash_resin: int = 0
-@export var loot_focus_salt: int = 0
 
 @export_group("Animation & Light")
 @export var anim_frames: int = 1
@@ -89,18 +88,16 @@ func get_rewards_dict() -> Dictionary:
 		d["relic"] = true
 	if loot_gold > 0:
 		d["gold"] = loot_gold
-	if loot_meat > 0:
-		d["meat"] = loot_meat
-	if loot_herb > 0:
-		d["herb"] = loot_herb
+	if loot_smoked_venison > 0:
+		d["smoked_venison"] = loot_smoked_venison
+	if loot_north_candy > 0:
+		d["north_candy"] = loot_north_candy
 	if loot_ration > 0:
 		d["ration"] = loot_ration
 	if loot_antidote > 0:
 		d["antidote"] = loot_antidote
 	if loot_ash_resin > 0:
 		d["ash_resin"] = loot_ash_resin
-	if loot_focus_salt > 0:
-		d["focus_salt"] = loot_focus_salt
 	return d
 
 

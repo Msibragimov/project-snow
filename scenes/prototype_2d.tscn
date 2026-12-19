@@ -17,6 +17,7 @@ anchor_bottom = 1.0
 color = Color(0.02, 0.025, 0.04, 1)
 
 [node name="ViewportClip" type="Control" parent="." unique_id=1486507447]
+process_mode = 1
 clip_contents = true
 layout_mode = 3
 anchors_preset = 15
@@ -35,6 +36,7 @@ render_target_update_mode = 4
 script = ExtResource("3_5py7i")
 
 [node name="IsoPixelCamera2D" type="Camera2D" parent="ViewportClip/SubViewport" unique_id=1288887047]
+physics_interpolation_mode = 2
 
 [node name="DisplayRect" type="TextureRect" parent="ViewportClip" unique_id=1538966932]
 texture_filter = 1

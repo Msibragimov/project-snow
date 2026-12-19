@@ -61,6 +61,9 @@ func setup(
 	_sprite.z_index = 5
 	add_child(_sprite)
 	_update_frame()
+	# Снаряд создаётся в (0,0) и сразу переносится: без сброса интерполяция физики
+	# нарисовала бы один кадр «прилёта» из угла карты.
+	reset_physics_interpolation()
 
 
 func _hits_world_wall(prev_pos: Vector2, next_pos: Vector2) -> bool:

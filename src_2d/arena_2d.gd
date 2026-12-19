@@ -106,7 +106,14 @@ func get_mob_nodes() -> Array[EnemyMob2D]:
 	return out
 
 
+## Астральная арена дуэли с Тенью (вне тайлов): внутри её эллипса всё «проходимо».
+var astral_zone: Node2D = null
+
+
 func is_walkable_world(world_pos: Vector2) -> bool:
+	if astral_zone != null and is_instance_valid(astral_zone) and astral_zone.has_method("contains"):
+		if bool(astral_zone.call("contains", world_pos)):
+			return true
 	if ground_layer == null:
 		return true
 	var cell := ground_layer.local_to_map(ground_layer.to_local(world_pos))

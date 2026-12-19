@@ -34,7 +34,7 @@ class WeaponDef:
 	var display_name: String = "Северный Меч"
 	var short_tag: String = "МЕЧ"
 	var passive_name: String = "Закалённая Сталь"
-	var passive_desc: String = "Парирование: +22 стамины и +30% урона Стойке"
+	var passive_desc: String = "Дефлект: возврат Рывка, +32 ОК и +30% Стойке след. удару"
 	var sprite_tag: String = "north_sword"
 	var has_offhand_shield: bool = true
 	var offhand_tag: String = "north_shield"
@@ -50,15 +50,10 @@ class WeaponDef:
 	var dodge_counter_name: String = "Стремительный Перехват"
 	var parry_counter_name: String = "Железный Ответ"
 	var counter_reach_px: float = 56.0
-	var counter_stamina: float = 0.0
 	var counter_focus_gain: float = 16.0
 	var counter_stun: float = 24.0
 	var counter_tint: Color = Color(0.75, 0.95, 1.0, 1.0)
-	var combo_stamina: Array[float] = []
-	var heavy_stamina: float = 22.0
-	var dash_stamina: float = 16.0
-	var guard_counter_stamina: float = 16.0
-	var parry_stamina_gain: float = 0.0
+	var parry_bonus_focus: float = 0.0
 	var parry_empower_posture_mult: float = 1.0
 	var stun_buildup_light: float = 0.0
 	var stun_buildup_heavy: float = 0.0
@@ -79,7 +74,7 @@ static func _make_north_sword() -> WeaponDef:
 	w.display_name = "Северный Меч"
 	w.short_tag = "МЕЧ"
 	w.passive_name = "Закалённая Сталь"
-	w.passive_desc = "Парирование: +22 стам. и след. удар +30% по Стойке"
+	w.passive_desc = "Дефлект: возврат Рывка, +32 ОК и след. удар +30% по Стойке"
 	w.sprite_tag = "north_sword"
 	w.has_offhand_shield = true
 	w.offhand_tag = "north_shield"
@@ -94,7 +89,6 @@ static func _make_north_sword() -> WeaponDef:
 		CombatTypes.AttackData.new("sword_2", 18.0, 12.0, 0.046, 38.0, false, false, false, false, 0.13, 0.12, 0.19, 48.0),
 		CombatTypes.AttackData.new("sword_3", 26.0, 18.0, 0.068, 56.0, false, false, false, false, 0.18, 0.14, 0.28, 62.0),
 	]
-	w.combo_stamina = [12.0, 12.0, 16.0]
 	w.heavy_attack = CombatTypes.AttackData.new("sword_heavy", 32.0, 32.0, 0.075, 68.0, true, false, false, false, 0.25, 0.15, 0.30, 74.0)
 	w.dash_attack = CombatTypes.AttackData.new("sword_dash", 24.0, 16.0, 0.055, 52.0, false, false, false, false, 0.15, 0.14, 0.24, 110.0)
 	w.guard_counter = CombatTypes.AttackData.new("sword_guard_counter", 26.0, 26.0, 0.070, 62.0, true, false, false, false, 0.14, 0.15, 0.25, 68.0)
@@ -105,12 +99,11 @@ static func _make_north_sword() -> WeaponDef:
 	w.dodge_counter = CombatTypes.AttackData.new("sword_dodge_counter", 28.0, 34.0, 0.088, 66.0, true, false, false, false, 0.08, 0.14, 0.20, 185.0)
 	w.parry_counter = CombatTypes.AttackData.new("sword_parry_counter", 32.0, 42.0, 0.098, 72.0, true, false, false, false, 0.09, 0.14, 0.22, 132.0)
 	w.counter_reach_px = 56.0
-	w.counter_stamina = 0.0
 	w.counter_focus_gain = 16.0
 	w.counter_stun = 24.0
 	w.counter_tint = Color(0.70, 0.96, 1.0, 1.0)
 
-	w.parry_stamina_gain = 22.0
+	w.parry_bonus_focus = 8.0
 	w.parry_empower_posture_mult = 1.30
 	w.stun_buildup_light = 0.0
 	w.stun_buildup_heavy = 15.0
@@ -136,7 +129,6 @@ static func _make_ash_greataxe() -> WeaponDef:
 		CombatTypes.AttackData.new("axe_1", 26.0, 18.0, 0.068, 52.0, false, false, false, false, 0.26, 0.15, 0.26, 48.0),
 		CombatTypes.AttackData.new("axe_2", 34.0, 25.0, 0.088, 76.0, true, false, false, false, 0.28, 0.16, 0.34, 62.0),
 	]
-	w.combo_stamina = [20.0, 24.0]
 	w.heavy_attack = CombatTypes.AttackData.new("axe_heavy", 46.0, 44.0, 0.105, 92.0, true, false, false, false, 0.36, 0.18, 0.38, 72.0)
 	w.dash_attack = CombatTypes.AttackData.new("axe_dash", 32.0, 24.0, 0.075, 68.0, true, false, false, false, 0.22, 0.16, 0.30, 118.0)
 	w.guard_counter = CombatTypes.AttackData.new("axe_guard_counter", 38.0, 34.0, 0.085, 80.0, true, false, false, false, 0.20, 0.16, 0.30, 64.0)
@@ -147,14 +139,10 @@ static func _make_ash_greataxe() -> WeaponDef:
 	w.dodge_counter = CombatTypes.AttackData.new("axe_dodge_counter", 40.0, 44.0, 0.102, 86.0, true, false, false, false, 0.12, 0.16, 0.25, 168.0)
 	w.parry_counter = CombatTypes.AttackData.new("axe_parry_counter", 46.0, 52.0, 0.112, 96.0, true, false, false, false, 0.13, 0.16, 0.27, 130.0)
 	w.counter_reach_px = 64.0
-	w.counter_stamina = 0.0
 	w.counter_focus_gain = 18.0
 	w.counter_stun = 52.0
 	w.counter_tint = Color(1.0, 0.78, 0.36, 1.0)
 
-	w.heavy_stamina = 30.0
-	w.dash_stamina = 24.0
-	w.guard_counter_stamina = 24.0
 	w.stun_buildup_light = 22.0
 	w.stun_buildup_heavy = 58.0
 	w.hyperarmor_on_heavy = true

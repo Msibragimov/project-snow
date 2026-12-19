@@ -697,8 +697,8 @@ func _build_mvp_level(tileset: TileSet) -> void:
 
 	# Updated Rune Stones (accurate to new Counter-Attack, Focus Core & Ultimate rules!)
 	var rune_specs := [
-		{"id": "r1", "pos": IsoMath.grid_to_iso(-10.0, 14.0).round(), "text": "Руна Потока: Идеальный уворот [Пробел] или парирование [ПКМ] → [ЛКМ] для Контратаки и заряда Ядра ОК!"},
-		{"id": "r2", "pos": IsoMath.grid_to_iso(-7.0, 11.0).round(), "text": "Руна Ядер: 100% Ядра ОК открывает Ультимейт [ПКМ+ЛКМ]. На 0 ОК жди стана и Растерянности — не сиди в глухом блоке!"},
+		{"id": "r1", "pos": IsoMath.grid_to_iso(-10.0, 14.0).round(), "text": "Руна Потока: Захват цели [СКМ / Tab] (смена цели рывком мыши или СКМ+WASD). Уворот [Пробел] имеет 2 заряда и возвращается за дефлект!"},
+		{"id": "r2", "pos": IsoMath.grid_to_iso(-7.0, 11.0).round(), "text": "Руна Ядер: Казнь/Бэкстаб вытягивает +30% Ядра ОЗ для Перевязки [R]. 100% Ядра ОК даёт Поток Души (+15% к Стойке) и Ультимейт [ПКМ+ЛКМ]!"},
 		{"id": "r3", "pos": IsoMath.grid_to_iso(5.0, 11.0).round(), "text": "Руна Брода: Ледяная вода копит Обморожение. Прячься от арбалета за валунами или лови болт идеальным уворотом."},
 		{"id": "r4", "pos": IsoMath.grid_to_iso(-7.0, 0.0).round(), "text": "Руна Пути: Дёрни рычаг [F], чтобы открыть решётку-шорткат обратно к Костру Пепла."},
 		{"id": "r5", "pos": IsoMath.grid_to_iso(-12.0, -2.0).round(), "text": "Руна Стража: За туманом ждёт Страж Пепла. Найди Реликвию в руинах Зоны 2, чтобы пробудить стихийный Ультимейт."},
@@ -714,14 +714,14 @@ func _build_mvp_level(tileset: TileSet) -> void:
 	l1.set("interact_id", "loot_z1")
 	l1.set("prompt_text", "[F] Обыскать тело (Паёк, Оленина, Золото)")
 	l1.set("loot_gold", 25)
-	l1.set("loot_meat", 1)
+	l1.set("loot_smoked_venison", 1)
 	l1.set("loot_ration", 1)
 
 	var l2 := _add_inst(ysort, level, "res://scenes/props/loot_drop.tscn", "Loot_Z2_Supplies", IsoMath.grid_to_iso(15.0, -6.0).round())
 	l2.set("interact_id", "loot_z2")
-	l2.set("prompt_text", "[F] Подобрать припасы (Травы ×2, Антидот)")
+	l2.set("prompt_text", "[F] Подобрать припасы (Леденец, Антидот)")
 	l2.set("loot_gold", 20)
-	l2.set("loot_herb", 2)
+	l2.set("loot_north_candy", 1)
 	l2.set("loot_antidote", 1)
 
 	# 5. Falling Snow Particles

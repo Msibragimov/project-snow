@@ -57,6 +57,8 @@ class CommandState:
 	var attack_held_time: float = 0.0
 	var dodge_pressed: bool = false
 	var lock_on_pressed: bool = false
+	var target_switch_dir: Vector2 = Vector2.ZERO
+	var use_item_pressed: bool = false
 	var skill_q_pressed: bool = false
 	var skill_e_pressed: bool = false
 
@@ -66,5 +68,7 @@ class CommandState:
 		attack_released = false
 		dodge_pressed = false
 		lock_on_pressed = false
+		target_switch_dir = Vector2.ZERO
+		use_item_pressed = false
 		skill_q_pressed = false
 		skill_e_pressed = false

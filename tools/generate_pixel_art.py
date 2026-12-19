@@ -262,19 +262,19 @@ def _draw_humanoid_frame(
     elif pose in ("windup", "windup_cleave", "windup_slam"):
         if pose == "windup_slam":
             bob_y = -2 if sub_idx == 1 else -1
-            lean_x = -2 if dir_name in ("e", "se", "ne") else 0
-            arm_r_off = (-2, -10 if sub_idx == 1 else -7)
-            arm_l_off = (-1, -8 if sub_idx == 1 else -5)
+            lean_x = -4 if dir_name in ("e", "se", "ne") else 0
+            arm_r_off = (-4, -12 if sub_idx == 1 else -9)
+            arm_l_off = (-2, -9 if sub_idx == 1 else -6)
         else:
             torso_drop = 1
-            lean_x = -3 if dir_name in ("e", "se", "ne") else 0
-            arm_r_off = (-4, -6 if sub_idx == 1 else -4)
-            arm_l_off = (-2, -2)
+            lean_x = -4 if dir_name in ("e", "se", "ne") else 0
+            arm_r_off = (-6, -7 if sub_idx == 1 else -5)
+            arm_l_off = (-3, -2)
     elif pose == "attack":
         torso_drop = 2
-        lean_x = 4 if dir_name in ("e", "se", "ne") else 0
-        arm_r_off = (6, -1 if sub_idx == 0 else 2)
-        arm_l_off = (2, 1)
+        lean_x = 5 if dir_name in ("e", "se", "ne") else 0
+        arm_r_off = (8, -1 if sub_idx == 0 else 2)
+        arm_l_off = (3, 1)
     elif pose == "stagger":
         lean_x = -3
         bob_y = -1

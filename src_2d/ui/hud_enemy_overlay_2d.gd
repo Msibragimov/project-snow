@@ -1,0 +1,142 @@
+class_name HudEnemyOverlay2D
+extends Control
+
+## Projects enemy HP/Posture/Stun bars and Sekiro lock-on reticle onto screen space.
+
+var _bars_pool: Array[Dictionary] = []
+var _lock_reticle: HudWidgets2D.SekiroLockReticleControl
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build_pool()
+
+
+func _build_pool() -> void:
+	for _i in range(8):
+		var bar_root := Control.new()
+		bar_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar_root.visible = false
+		add_child(bar_root)
+
+		var bg := ColorRect.new()
+		bg.color = Color(0.05, 0.05, 0.07, 0.88)
+		bg.size = Vector2(120.0, 16.0)
+		bar_root.add_child(bg)
+
+		var hp_fill := ColorRect.new()
+		hp_fill.color = Color(0.72, 0.16, 0.18, 1.0)
+		hp_fill.position = Vector2(2.0, 2.0)
+		hp_fill.size = Vector2(116.0, 5.0)
+		bg.add_child(hp_fill)
+
+		var pos_fill := ColorRect.new()
+		pos_fill.color = Color(0.92, 0.74, 0.26, 1.0)
+		pos_fill.position = Vector2(2.0, 8.0)
+		pos_fill.size = Vector2(0.0, 3.0)
+		bg.add_child(pos_fill)
+
+		var stun_fill := ColorRect.new()
+		stun_fill.color = Color(1.0, 0.56, 0.22, 1.0)
+		stun_fill.position = Vector2(2.0, 12.0)
+		stun_fill.size = Vector2(0.0, 2.0)
+		stun_fill.visible = false
+		bg.add_child(stun_fill)
+
+		var st_lbl := Label.new()
+		st_lbl.text = "КАЗНЬ"
+		st_lbl.position = Vector2(12.0, -18.0)
+		st_lbl.add_theme_font_size_override("font_size", 11)
+		st_lbl.visible = false
+		bar_root.add_child(st_lbl)
+
+		_bars_pool.append({
+			"root": bar_root,
+			"hp": hp_fill,
+			"pos": pos_fill,
+			"stun": stun_fill,
+			"lbl": st_lbl,
+		})
+
+	_lock_reticle = HudWidgets2D.SekiroLockReticleControl.new()
+	_lock_reticle.visible = false
+	add_child(_lock_reticle)
+
+
+func update_enemies(
+	delta: float,
+	enemies: Array[Node2D],
+	locked_target: Node2D,
+	cam: Camera2D,
+	viewport_size: Vector2i,
+	screen_rect: Rect2
+) -> void:
+	for b in _bars_pool:
+		(b["root"] as Control).visible = false
+	if _lock_reticle != null:
+		_lock_reticle.visible = false
+
+	if cam == null:
+		return
+
+	var atk_hint := InputBindings2D.get_compact_hint("attack_primary")
+	var bar_idx := 0
+	for enemy in enemies:
+		if not is_instance_valid(enemy) or bool(enemy.call("is_dead")):
+			continue
+		var e_hp := float(enemy.get("hp"))
+		var e_max_hp := float(enemy.get("max_hp")) if enemy.get("max_hp") != null else EnemyKnight2D.MAX_HP
+		var e_pos := float(enemy.get("posture"))
+		var e_max_pos := float(enemy.get("max_posture")) if enemy.get("max_posture") != null else EnemyKnight2D.MAX_POSTURE
+		var e_stun := float(enemy.get("stun_buildup"))
+		var e_alerted := bool(enemy.get("is_alerted"))
+
+		var show_bar := e_alerted or e_hp < e_max_hp - 0.5 or e_pos > 1.0 or e_stun > 1.0
+		if show_bar and bar_idx < _bars_pool.size():
+			var slot := _bars_pool[bar_idx]
+			bar_idx += 1
+			var root: Control = slot["root"]
+			var hp_fill: ColorRect = slot["hp"]
+			var pos_fill: ColorRect = slot["pos"]
+			var stun_fill: ColorRect = slot["stun"]
+			var st_lbl: Label = slot["lbl"]
+
+			var top_vp := cam.get_canvas_transform() * (enemy.global_position + Vector2(0.0, -48.0))
+			var sx := screen_rect.position.x + (top_vp.x / float(maxi(viewport_size.x, 1))) * screen_rect.size.x
+			var sy := screen_rect.position.y + (top_vp.y / float(maxi(viewport_size.y, 1))) * screen_rect.size.y
+			root.visible = true
+			root.position = Vector2(sx - 60.0, sy - 20.0)
+			hp_fill.size.x = 116.0 * clampf(e_hp / maxf(e_max_hp, 1.0), 0.0, 1.0)
+			pos_fill.size.x = 116.0 * clampf(e_pos / maxf(e_max_pos, 1.0), 0.0, 1.0)
+			pos_fill.color = Color(1.0, 0.52, 0.18, 1.0) if (e_hp / maxf(e_max_hp, 1.0)) <= 0.35 else Color(0.92, 0.74, 0.26, 1.0)
+			stun_fill.size.x = 116.0 * clampf(e_stun / 100.0, 0.0, 1.0)
+			stun_fill.visible = e_stun > 1.0
+
+			if bool(enemy.call("is_posture_broken")):
+				st_lbl.text = "КАЗНЬ [%s]" % atk_hint
+				st_lbl.modulate = Color(0.98, 0.82, 0.32)
+				st_lbl.visible = true
+			elif bool(enemy.call("is_stunned")):
+				st_lbl.text = "ОГЛУШЁН"
+				st_lbl.modulate = Color(1.0, 0.65, 0.25)
+				st_lbl.visible = true
+			elif enemy.has_method("is_wavering") and bool(enemy.call("is_wavering")):
+				st_lbl.text = "КОЛЕБАНИЕ"
+				st_lbl.modulate = Color(1.0, 0.84, 0.36)
+				st_lbl.visible = true
+			elif enemy.has_method("is_guarding") and bool(enemy.call("is_guarding")):
+				st_lbl.text = "БЛОК"
+				st_lbl.modulate = Color(0.68, 0.84, 0.98)
+				st_lbl.visible = true
+			else:
+				st_lbl.visible = false
+
+		if locked_target == enemy and _lock_reticle != null:
+			var chest_vp := cam.get_canvas_transform() * (enemy.global_position + Vector2(0.0, -22.0))
+			var cx := screen_rect.position.x + (chest_vp.x / float(maxi(viewport_size.x, 1))) * screen_rect.size.x
+			var cy := screen_rect.position.y + (chest_vp.y / float(maxi(viewport_size.y, 1))) * screen_rect.size.y
+			_lock_reticle.visible = true
+			_lock_reticle.pulse_time += delta
+			_lock_reticle.position = Vector2(cx - 13.0, cy - 13.0)
+			_lock_reticle.queue_redraw()

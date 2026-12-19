@@ -3,6 +3,8 @@ class_name Player2D
 extends CharacterBody2D
 
 signal hit_stop_requested(duration: float, shake_amount: float)
+# Направленный «толчок» камеры (в пикселях мира), отдельно от тряски.
+signal camera_kick_requested(direction: Vector2, strength: float)
 signal player_died
 signal combat_activity
 signal weapon_changed(weapon_def: WeaponDb2D.WeaponDef)
@@ -21,11 +23,11 @@ enum State {
 	ATTACK_RECOVERY,
 	USING_ITEM,
 	STAGGER,
+	PARRY_STUNNED,
 	DEAD
 }
 
 const MAX_HP: float = 100.0
-const MAX_STAMINA: float = 100.0
 const MAX_FOCUS: float = 100.0
 
 const WALK_SPEED: float = 82.0
@@ -33,7 +35,11 @@ const SPRINT_SPEED: float = 130.0
 const STEALTH_SPEED: float = 48.0
 const BLOCK_SPEED: float = 44.0
 const ROLL_SPEED: float = 165.0
-const PARRY_WINDOW: float = 0.16
+const PARRY_WINDOW_BASE: float = 0.22
+const PARRY_SPAM_RESET_SEC: float = 0.85
+const FRONTAL_ASSIST_HALF_ANGLE_DEG: float = 24.0
+const MOUSE_FLICK_THRESHOLD_PX: float = 26.0
+const TARGET_SWITCH_COOLDOWN_SEC: float = 0.20
 const COUNTER_WINDOW: float = 0.65
 const GUARD_COUNTER_WINDOW: float = 0.45
 const INPUT_BUFFER_WINDOW: float = 0.16
@@ -45,12 +51,6 @@ var hp: float:
 		return cores.hp
 	set(value):
 		cores.hp = value
-
-var stamina: float:
-	get:
-		return cores.stamina
-	set(value):
-		cores.stamina = value
 
 var focus: float:
 	get:
@@ -64,8 +64,25 @@ var empowered_strike: bool = false
 var in_combat: bool = false
 var in_ice_water: bool = false
 var is_resting: bool = false
+# Пустой Сосуд: Душа у Тени после проигранной дуэли. Навыки Q недоступны до Медитации.
 var soul_in_shadow: bool = false
 var lock_on_target: Node2D = null
+# Память Тени (ShadowMemory2D): сюда пишутся привычки игрока. Назначает Prototype2DMain.
+var habit_memory: ShadowMemory2D = null
+
+# Колебание: N идеальных парирований подряд по одному врагу ломают его волю.
+const WAVER_PARRIES_NEEDED: int = 3
+const WAVER_CHAIN_TIMEOUT: float = 8.0
+var _waver_chain_target: Node2D = null
+var _waver_chain_count: int = 0
+var _waver_chain_timer: float = 0.0
+
+# Защитный стиль (DefenseProfiles2D): заряды Рывка, перекат, окно парирования, цена блока.
+# В MVP Воин = «knight». Для плейтеста в debug-сборке стиль переключается клавишей F7.
+@export var defense_style: String = DefenseProfiles2D.DEFAULT_STYLE
+var _defense: Dictionary = {}
+# Сила текущей контратаки (множитель урона и Стойки) по профилю защиты.
+var _counter_power: float = 1.0
 
 var q_skills: Array[Dictionary] = []
 var e_skills: Array[Dictionary] = []
@@ -77,12 +94,16 @@ var rig: SpriteRig2D
 var sfx: SfxSynth
 var torch_light: PointLight2D
 
-var aim_screen_pos: Vector2 = Vector2.ZERO
 var _facing: Vector2 = Vector2(0.0, 1.0)
 var _state: int = State.LOCOMOTION
 var _state_timer: float = 0.0
-var _stamina_regen_delay: float = 0.0
 var _parry_window_timer: float = 0.0
+var _parry_spam_count: int = 0
+var _parry_spam_reset_timer: float = 0.0
+var _lock_acquired_this_press: bool = false
+var _lock_switched_this_hold: bool = false
+var _mouse_flick_accum: Vector2 = Vector2.ZERO
+var _target_switch_cd: float = 0.0
 var _counter_window_timer: float = 0.0
 var _counter_kind: String = ""
 var _counter_target: Node2D = null
@@ -124,6 +145,7 @@ var _wait_attack_release: bool = false
 
 
 func _ready() -> void:
+	set_defense_style(defense_style)
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	collision_layer = 2
 	collision_mask = 1 | 4
@@ -302,6 +324,26 @@ func get_item_cast_progress() -> float:
 	return clampf(1.0 - (_state_timer / maxf(_item_cast_duration, 0.01)), 0.0, 1.0)
 
 
+func is_winding_up_attack() -> bool:
+	return _state == State.CHARGING_HEAVY or _state == State.ATTACK_WINDUP
+
+
+func is_using_item() -> bool:
+	return _state == State.USING_ITEM
+
+
+func is_heavy_or_skill_attack() -> bool:
+	if _state != State.ATTACK_WINDUP and _state != State.ATTACK_ACTIVE:
+		return false
+	if _is_skill_attack or _is_ultimate_attack or _is_counter_attack:
+		return true
+	return _current_attack != null and _current_attack.is_heavy
+
+
+func is_parry_stunned() -> bool:
+	return _state == State.PARRY_STUNNED
+
+
 func equip_weapon(weapon_id: String, silent: bool = false) -> void:
 	current_weapon = WeaponDb2D.get_weapon(weapon_id)
 	_combo_step = 0
@@ -315,6 +357,16 @@ func equip_weapon(weapon_id: String, silent: bool = false) -> void:
 	emit_signal("weapon_changed", current_weapon)
 
 
+func set_defense_style(style_id: String) -> void:
+	defense_style = style_id if DefenseProfiles2D.PROFILES.has(style_id) else DefenseProfiles2D.DEFAULT_STYLE
+	_defense = DefenseProfiles2D.get_profile(defense_style)
+	cores.apply_defense_profile(_defense)
+
+
+func get_defense_style_name() -> String:
+	return str(_defense.get("name", defense_style))
+
+
 func _cycle_weapon(dir: int) -> void:
 	var next_id := "ash_greataxe" if current_weapon != null and current_weapon.id == "north_sword" else "north_sword"
 	if dir != 0:
@@ -323,6 +375,7 @@ func _cycle_weapon(dir: int) -> void:
 
 func reset_vessel(spawn_pos: Vector2) -> void:
 	global_position = spawn_pos
+	reset_physics_interpolation()
 	velocity = Vector2.ZERO
 	cores.reset_fresh()
 	is_stealth = false
@@ -335,6 +388,12 @@ func reset_vessel(spawn_pos: Vector2) -> void:
 	_state = State.LOCOMOTION
 	_state_timer = 0.0
 	_parry_window_timer = 0.0
+	_parry_spam_count = 0
+	_parry_spam_reset_timer = 0.0
+	_lock_acquired_this_press = false
+	_lock_switched_this_hold = false
+	_mouse_flick_accum = Vector2.ZERO
+	_target_switch_cd = 0.0
 	_counter_window_timer = 0.0
 	_counter_kind = ""
 	_counter_target = null
@@ -365,6 +424,7 @@ func reset_vessel(spawn_pos: Vector2) -> void:
 
 func respawn_at_bonfire(spawn_pos: Vector2) -> void:
 	global_position = spawn_pos
+	reset_physics_interpolation()
 	velocity = Vector2.ZERO
 	cores.on_death_reset_cores()
 	is_stealth = false
@@ -378,6 +438,12 @@ func respawn_at_bonfire(spawn_pos: Vector2) -> void:
 	_state = State.LOCOMOTION
 	_state_timer = 0.0
 	_parry_window_timer = 0.0
+	_parry_spam_count = 0
+	_parry_spam_reset_timer = 0.0
+	_lock_acquired_this_press = false
+	_lock_switched_this_hold = false
+	_mouse_flick_accum = Vector2.ZERO
+	_target_switch_cd = 0.0
 	_counter_window_timer = 0.0
 	_counter_kind = ""
 	_counter_target = null
@@ -425,10 +491,12 @@ func apply_environment_frost(delta: float) -> void:
 		emit_signal("toast_requested", "ОБМОРОЖЕНИЕ (-25% скорость, +20% физ. урон)", Color(0.45, 0.85, 1.0))
 
 
-func lock_combat_input(duration: float = 0.20) -> void:
+func lock_combat_input(duration: float = 0.22) -> void:
 	_ui_input_lock_timer = maxf(_ui_input_lock_timer, duration)
-	_wait_attack_release = Input.is_action_pressed("attack_primary")
+	_wait_attack_release = Input.is_action_pressed("attack_primary") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	is_blocking = false
 	_attack_btn_down = false
+	_attack_hold_time = 0.0
 	_buffered_action = ""
 	_buffer_timer = 0.0
 	if _state == State.CHARGING_HEAVY:
@@ -436,7 +504,7 @@ func lock_combat_input(duration: float = 0.20) -> void:
 
 
 func handle_mouse_wheel(button_index: int, shift_down: bool) -> void:
-	if Engine.is_editor_hint() or _state == State.DEAD or is_resting:
+	if Engine.is_editor_hint() or get_tree().paused or _state == State.DEAD or is_resting:
 		return
 	if shift_down:
 		if _state == State.LOCOMOTION:
@@ -455,7 +523,7 @@ func handle_mouse_wheel(button_index: int, shift_down: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if Engine.is_editor_hint():
+	if Engine.is_editor_hint() or get_tree().paused:
 		return
 	_torch_time += delta
 	if torch_light != null:
@@ -463,7 +531,7 @@ func _physics_process(delta: float) -> void:
 
 	if _ui_input_lock_timer > 0.0:
 		_ui_input_lock_timer = maxf(0.0, _ui_input_lock_timer - delta)
-	if _wait_attack_release and not Input.is_action_pressed("attack_primary"):
+	if _wait_attack_release and not Input.is_action_pressed("attack_primary") and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_wait_attack_release = false
 
 	if _state == State.DEAD:
@@ -483,7 +551,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_update_timers(delta)
-	_handle_lock_on_input()
+	_handle_lock_on_input(delta)
 	_validate_or_retarget_lock_on()
 	_poll_belt_and_weapon_hotkeys()
 
@@ -492,6 +560,7 @@ func _physics_process(delta: float) -> void:
 	if bool(core_tick.get("died", false)):
 		_die()
 		return
+	_handle_core_tick_events(core_tick.get("events", []))
 
 	if rig != null:
 		var ult_info := get_active_ultimate()
@@ -521,20 +590,28 @@ func _physics_process(delta: float) -> void:
 			rig.set_pose("stagger", _facing, 0.0, 0.0, delta)
 			if _state_timer <= 0.0:
 				_state = State.LOCOMOTION
+		State.PARRY_STUNNED:
+			_state_timer -= delta
+			velocity = velocity.lerp(Vector2.ZERO, 12.0 * delta)
+			is_blocking = false
+			rig.set_pose("stagger", _facing, 0.0, 0.0, delta)
+			if _state_timer <= 0.0:
+				_state = State.LOCOMOTION
 
 	move_and_slide()
 	_validate_or_retarget_lock_on()
 
 
 func _update_timers(delta: float) -> void:
-	if _stamina_regen_delay > 0.0:
-		_stamina_regen_delay -= delta
-	else:
-		var regen_rate := cores.get_stamina_regen_rate(is_blocking)
-		cores.stamina = minf(MAX_STAMINA, cores.stamina + regen_rate * delta)
-
 	if _parry_window_timer > 0.0:
 		_parry_window_timer = maxf(0.0, _parry_window_timer - delta)
+	if _parry_spam_reset_timer > 0.0:
+		_parry_spam_reset_timer = maxf(0.0, _parry_spam_reset_timer - delta)
+		if _parry_spam_reset_timer <= 0.0:
+			_parry_spam_count = 0
+	if _target_switch_cd > 0.0:
+		_target_switch_cd = maxf(0.0, _target_switch_cd - delta)
+	_mouse_flick_accum = _mouse_flick_accum.lerp(Vector2.ZERO, clampf(delta * 14.0, 0.0, 1.0))
 	if _counter_window_timer > 0.0:
 		_counter_window_timer = maxf(0.0, _counter_window_timer - delta)
 		if _counter_window_timer <= 0.0:
@@ -546,6 +623,10 @@ func _update_timers(delta: float) -> void:
 		_iframe_timer = maxf(0.0, _iframe_timer - delta)
 	if _ult_hint_cooldown > 0.0:
 		_ult_hint_cooldown = maxf(0.0, _ult_hint_cooldown - delta)
+	if _waver_chain_timer > 0.0:
+		_waver_chain_timer -= delta
+		if _waver_chain_timer <= 0.0:
+			_reset_waver_chain()
 	if _buffer_timer > 0.0:
 		_buffer_timer -= delta
 		if _buffer_timer <= 0.0:
@@ -570,13 +651,13 @@ func _consume_buffered_action(move_input: Vector2) -> bool:
 
 	match act:
 		"dodge":
-			if cores.stamina >= 16.0:
+			if cores.can_dodge():
 				_start_roll(move_input)
 				return true
 		"parry":
 			_state = State.LOCOMOTION
-			_parry_window_timer = PARRY_WINDOW
-			is_blocking = cores.stamina > 4.0
+			_trigger_parry_press()
+			is_blocking = true
 			emit_signal("combat_activity")
 			return true
 		"use_belt":
@@ -595,16 +676,14 @@ func _consume_buffered_action(move_input: Vector2) -> bool:
 			if _counter_window_timer > 0.0:
 				_start_counter_attack()
 				return true
-			if cores.stamina > 4.0:
-				var idx := _combo_step % current_weapon.combo_attacks.size()
-				var atk := current_weapon.combo_attacks[idx]
-				var cost := current_weapon.combo_stamina[idx]
-				var is_finisher := (idx == current_weapon.combo_attacks.size() - 1)
-				var ha := current_weapon.hyperarmor_on_finisher and is_finisher
-				_combo_step = (idx + 1) % current_weapon.combo_attacks.size()
-				_combo_reset_timer = 0.95
-				_start_attack(atk, cost, ha)
-				return true
+			var idx := _combo_step % current_weapon.combo_attacks.size()
+			var atk := current_weapon.combo_attacks[idx]
+			var is_finisher := (idx == current_weapon.combo_attacks.size() - 1)
+			var ha := current_weapon.hyperarmor_on_finisher and is_finisher
+			_combo_step = (idx + 1) % current_weapon.combo_attacks.size()
+			_combo_reset_timer = 0.95
+			_start_attack(atk, 0.0, ha)
+			return true
 	return false
 
 
@@ -622,6 +701,70 @@ func _find_nearest_living_enemy(max_dist: float = 260.0, exclude: Node2D = null)
 	return best
 
 
+func _find_best_initial_lock_target(max_dist: float = 260.0) -> Node2D:
+	var best: Node2D = null
+	var best_score: float = 1e9
+	var fwd := Vector2(_facing.x, _facing.y * 2.0).normalized()
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e is Node2D and is_instance_valid(e) and not bool(e.call("is_dead")):
+			var enemy := e as Node2D
+			var d := IsoMath.iso_distance(global_position, enemy.global_position)
+			if d > max_dist:
+				continue
+			var to_e := Vector2(enemy.global_position.x - global_position.x, (enemy.global_position.y - global_position.y) * 2.0).normalized()
+			var align_bonus := lerpf(1.35, 0.72, clampf((fwd.dot(to_e) + 1.0) * 0.5, 0.0, 1.0))
+			var score := d * align_bonus
+			if score < best_score:
+				best_score = score
+				best = enemy
+	return best
+
+
+func _switch_lock_target_in_direction(screen_dir: Vector2) -> bool:
+	if lock_on_target == null or not is_instance_valid(lock_on_target):
+		return false
+	if screen_dir.length_squared() < 0.01:
+		return false
+	var dir_n := screen_dir.normalized()
+	var best: Node2D = null
+	var best_score: float = -1.0
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e == lock_on_target:
+			continue
+		if e is Node2D and is_instance_valid(e) and not bool(e.call("is_dead")):
+			var cand := e as Node2D
+			if IsoMath.iso_distance(global_position, cand.global_position) > 280.0:
+				continue
+			var delta_pos := cand.global_position - lock_on_target.global_position
+			var dist := delta_pos.length()
+			if dist < 2.0:
+				continue
+			var dot_val := delta_pos.normalized().dot(dir_n)
+			if dot_val >= 0.25:
+				var score := dot_val / maxf(dist * 0.015, 0.5)
+				if score > best_score:
+					best_score = score
+					best = cand
+	if best != null:
+		lock_on_target = best
+		_mouse_flick_accum = Vector2.ZERO
+		if sfx != null:
+			sfx.play("ui_click", 0.04, -9.0)
+		return true
+	return false
+
+
+func handle_locked_mouse_motion(relative: Vector2) -> void:
+	if get_tree().paused or lock_on_target == null or not is_instance_valid(lock_on_target) or _target_switch_cd > 0.0:
+		return
+	_mouse_flick_accum += relative
+	if _mouse_flick_accum.length() >= MOUSE_FLICK_THRESHOLD_PX:
+		var flick_dir := _mouse_flick_accum.normalized()
+		_mouse_flick_accum = Vector2.ZERO
+		if _switch_lock_target_in_direction(flick_dir):
+			_target_switch_cd = TARGET_SWITCH_COOLDOWN_SEC
+
+
 func _validate_or_retarget_lock_on() -> void:
 	if lock_on_target == null:
 		return
@@ -630,12 +773,36 @@ func _validate_or_retarget_lock_on() -> void:
 		lock_on_target = _find_nearest_living_enemy(260.0, prev)
 
 
-func _handle_lock_on_input() -> void:
+func _handle_lock_on_input(_delta: float) -> void:
 	if Input.is_action_just_pressed("lock_on"):
-		if lock_on_target != null:
-			lock_on_target = null
+		_lock_switched_this_hold = false
+		if lock_on_target == null:
+			lock_on_target = _find_best_initial_lock_target(260.0)
+			_lock_acquired_this_press = true
 		else:
-			lock_on_target = _find_nearest_living_enemy(260.0)
+			_lock_acquired_this_press = false
+
+	if Input.is_action_pressed("lock_on") and lock_on_target != null and not _lock_acquired_this_press:
+		if _target_switch_cd <= 0.0:
+			var switch_dir := Vector2.ZERO
+			if Input.is_action_just_pressed("move_left"):
+				switch_dir.x -= 1.0
+			if Input.is_action_just_pressed("move_right"):
+				switch_dir.x += 1.0
+			if Input.is_action_just_pressed("move_up"):
+				switch_dir.y -= 1.0
+			if Input.is_action_just_pressed("move_down"):
+				switch_dir.y += 1.0
+			if switch_dir.length_squared() > 0.01:
+				_switch_lock_target_in_direction(switch_dir)
+				_lock_switched_this_hold = true
+				_target_switch_cd = TARGET_SWITCH_COOLDOWN_SEC
+
+	if Input.is_action_just_released("lock_on"):
+		if lock_on_target != null and not _lock_acquired_this_press and not _lock_switched_this_hold:
+			lock_on_target = null
+		_lock_acquired_this_press = false
+		_lock_switched_this_hold = false
 
 
 func _poll_belt_and_weapon_hotkeys() -> void:
@@ -657,15 +824,88 @@ func _poll_belt_and_weapon_hotkeys() -> void:
 		emit_signal("belt_changed")
 
 
-func _get_aim_direction() -> Vector2:
+func _find_frontal_soft_target(base_dir: Vector2, max_dist: float, half_angle_deg: float) -> Node2D:
+	var dir_w := Vector2(base_dir.x, base_dir.y * 2.0).normalized()
+	if dir_w.length_squared() < 0.001:
+		return null
+	var min_dot := cos(deg_to_rad(half_angle_deg))
+	var best: Node2D = null
+	var best_score: float = 1e9
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e is Node2D and is_instance_valid(e) and not bool(e.call("is_dead")):
+			var enemy := e as Node2D
+			var dist := IsoMath.iso_distance(global_position, enemy.global_position)
+			if dist > max_dist or dist < 2.0:
+				continue
+			var to_e := Vector2(enemy.global_position.x - global_position.x, (enemy.global_position.y - global_position.y) * 2.0).normalized()
+			var dot_val := dir_w.dot(to_e)
+			if dot_val >= min_dot:
+				var score := dist * lerpf(1.25, 0.75, clampf((dot_val - min_dot) / maxf(1.0 - min_dot, 0.01), 0.0, 1.0))
+				if score < best_score:
+					best_score = score
+					best = enemy
+	return best
+
+
+func _get_aim_direction(assist_dist: float = 78.0) -> Vector2:
 	if lock_on_target != null and is_instance_valid(lock_on_target) and not bool(lock_on_target.call("is_dead")):
 		var d := lock_on_target.global_position - global_position
 		if d.length_squared() > 1.0:
 			return d.normalized()
-	var to_mouse := aim_screen_pos - (global_position + Vector2(0.0, -14.0))
-	if to_mouse.length_squared() > 9.0:
-		return to_mouse.normalized()
-	return _facing
+	var move_in := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var base_dir := move_in.normalized() if move_in.length_squared() > 0.01 else _facing
+	var soft_target := _find_frontal_soft_target(base_dir, assist_dist, FRONTAL_ASSIST_HALF_ANGLE_DEG)
+	if soft_target != null:
+		var d_soft := soft_target.global_position - global_position
+		if d_soft.length_squared() > 1.0:
+			return d_soft.normalized()
+	return base_dir
+
+
+func _trigger_parry_press() -> void:
+	# Окно одинаковое у всех стилей (решение Димы): класс меняет награду, а не тайминг.
+	var base: float = DefenseProfiles2D.PARRY_WINDOW_SEC
+	var win: float = base
+	if _parry_spam_count == 1:
+		win = base * 0.68
+	elif _parry_spam_count >= 2:
+		win = base * 0.36
+	_parry_window_timer = win
+	_parry_spam_count += 1
+	_parry_spam_reset_timer = PARRY_SPAM_RESET_SEC
+	if habit_memory != null and in_combat:
+		habit_memory.record_parry_press()
+
+
+func _reset_waver_chain() -> void:
+	_waver_chain_target = null
+	_waver_chain_count = 0
+	_waver_chain_timer = 0.0
+
+
+## Идеальное парирование по attacker: считаем серию; на 3-м подряд — Колебание.
+func _register_waver_parry(attacker: Node2D) -> void:
+	if attacker == null or not is_instance_valid(attacker) or not attacker.has_method("apply_waver"):
+		return
+	if attacker != _waver_chain_target:
+		_waver_chain_target = attacker
+		_waver_chain_count = 0
+	_waver_chain_count += 1
+	_waver_chain_timer = WAVER_CHAIN_TIMEOUT
+	if _waver_chain_count >= WAVER_PARRIES_NEEDED:
+		_reset_waver_chain()
+		attacker.call("apply_waver")
+		emit_signal("toast_requested", "КОЛЕБАНИЕ! Воля врага сломлена: нет гиперброни, Стойка ×2", Color(1.0, 0.84, 0.36))
+	elif _waver_chain_count == WAVER_PARRIES_NEEDED - 1:
+		emit_signal("toast_requested", "Ещё одно идеальное парирование — Колебание", Color(1.0, 0.86, 0.50))
+
+
+func on_enemy_vanquished(was_execution: bool) -> void:
+	var gained := cores.absorb_enemy_essence(was_execution)
+	if rig != null:
+		rig.spawn_hit_burst(Color(0.92, 0.24, 0.28), 12 if was_execution else 6)
+	if was_execution and gained > 0.5:
+		emit_signal("toast_requested", "✦ Жатва Сосуда: +%d Ядра ОЗ" % int(round(gained)), Color(0.95, 0.34, 0.38))
 
 
 func _award_combat_focus(amount: float) -> void:
@@ -679,6 +919,45 @@ func _award_combat_focus(amount: float) -> void:
 		if sfx != null:
 			sfx.play("focus_ready", 0.03, -1.0)
 		emit_signal("toast_requested", "✦ ЯДРО ОК 100%% — %s ГОТОВ [ПКМ + ЛКМ]" % str(ult.get("name", "Ультимейт")), tint)
+
+
+func _handle_core_tick_events(events: Array) -> void:
+	for ev in events:
+		match str(ev):
+			_:
+				pass
+
+
+func apply_enemy_parry_stun(attacker: Node2D, duration: float = 1.05) -> void:
+	if _state == State.DEAD:
+		return
+	is_blocking = false
+	_attack_btn_down = false
+	_current_hyperarmor = false
+	_is_skill_attack = false
+	_is_counter_attack = false
+	_is_ultimate_attack = false
+	_counter_window_timer = 0.0
+	_counter_kind = ""
+	_counter_target = null
+	_block_counter_timer = 0.0
+	_buffered_action = ""
+	_buffer_timer = 0.0
+	_active_belt_item = {}
+	_state = State.PARRY_STUNNED
+	_state_timer = duration
+	if attacker != null and is_instance_valid(attacker):
+		_facing = IsoMath.iso_dir_normalized(attacker.global_position - global_position)
+	# Drain Focus without letting Concentration Break overwrite PARRY_STUNNED duration
+	cores.lose_focus_from_defense(18.0)
+	if rig != null:
+		rig.set_counter_window_glow(false)
+		rig.spawn_parry_sparks()
+		rig.spawn_shockwave_ring(Color(1.0, 0.42, 0.22), 38.0, 0.26)
+	if sfx != null:
+		sfx.play("posture_break", 0.04, -1.0)
+	emit_signal("hit_stop_requested", 0.09, 3.0)
+	emit_signal("toast_requested", "ПАРИРОВАН! Вы открыты для крит-удара!", Color(1.0, 0.44, 0.26))
 
 
 func _apply_defense_focus_loss(amount: float) -> bool:
@@ -720,14 +999,14 @@ func _process_locomotion(delta: float, move_input: Vector2) -> void:
 
 	if not combat_locked:
 		if Input.is_action_just_pressed("block_parry"):
-			_parry_window_timer = PARRY_WINDOW
+			_trigger_parry_press()
 			is_stealth = false
 			emit_signal("combat_activity")
-		is_blocking = Input.is_action_pressed("block_parry") and cores.stamina > 4.0
+		is_blocking = Input.is_action_pressed("block_parry")
 		if is_blocking:
 			is_stealth = false
 
-		if Input.is_action_just_pressed("dodge") and cores.stamina >= 16.0:
+		if Input.is_action_just_pressed("dodge") and cores.can_dodge():
 			_start_roll(move_input)
 			return
 
@@ -759,7 +1038,7 @@ func _process_locomotion(delta: float, move_input: Vector2) -> void:
 			if Input.is_action_pressed("block_parry"):
 				if _block_counter_timer > 0.0:
 					_block_counter_timer = 0.0
-					_start_attack(current_weapon.guard_counter, current_weapon.guard_counter_stamina, false)
+					_start_attack(current_weapon.guard_counter, 0.0, false)
 					return
 				if _ult_hint_cooldown <= 0.0:
 					_ult_hint_cooldown = 1.2
@@ -770,10 +1049,10 @@ func _process_locomotion(delta: float, move_input: Vector2) -> void:
 				return
 			if _block_counter_timer > 0.0:
 				_block_counter_timer = 0.0
-				_start_attack(current_weapon.guard_counter, current_weapon.guard_counter_stamina, false)
+				_start_attack(current_weapon.guard_counter, 0.0, false)
 				return
 			if Input.is_action_pressed("sprint") and move_input.length_squared() > 0.1:
-				_start_attack(current_weapon.dash_attack, current_weapon.dash_stamina, false)
+				_start_attack(current_weapon.dash_attack, 0.0, false)
 				return
 			_attack_btn_down = true
 			_attack_hold_time = 0.0
@@ -787,11 +1066,9 @@ func _process_locomotion(delta: float, move_input: Vector2) -> void:
 		speed = BLOCK_SPEED
 	elif is_stealth:
 		speed = STEALTH_SPEED
-	elif Input.is_action_pressed("sprint") and move_input.length_squared() > 0.1 and cores.stamina > 4.0:
+	elif Input.is_action_pressed("sprint") and move_input.length_squared() > 0.1:
 		speed = SPRINT_SPEED
 		is_stealth = false
-		cores.spend_stamina(14.0 * delta)
-		_stamina_regen_delay = 0.35 * cores.get_stamina_regen_delay_mult()
 
 	speed *= cores.get_move_speed_mult()
 	if in_ice_water:
@@ -800,10 +1077,12 @@ func _process_locomotion(delta: float, move_input: Vector2) -> void:
 	var target_vel := IsoMath.iso_move_velocity(move_input, speed)
 	velocity = velocity.lerp(target_vel, clampf(delta * 16.0, 0.0, 1.0))
 
-	if is_blocking or (lock_on_target != null and is_instance_valid(lock_on_target) and not bool(lock_on_target.call("is_dead"))):
+	if lock_on_target != null and is_instance_valid(lock_on_target) and not bool(lock_on_target.call("is_dead")):
 		_facing = _get_aim_direction()
 	elif move_input.length_squared() > 0.01:
 		_facing = move_input.normalized()
+	elif is_blocking:
+		_facing = _get_aim_direction()
 
 	if is_blocking:
 		rig.set_pose("block", _facing, 0.0, 0.0, delta)
@@ -849,10 +1128,13 @@ func _start_counter_attack() -> void:
 	_current_ult_pattern = ""
 	_current_lunge_override = lunge_override
 	_counter_focus_awarded_this_swing = false
+	_counter_power = float(_defense.get("dodge_counter_mult" if is_dodge else "parry_counter_mult", 1.0))
+	if _counter_power <= 0.0:
+		_counter_power = 1.0
 	_iframe_timer = maxf(_iframe_timer, 0.15)
 	_facing = aim
 
-	_start_attack(atk, current_weapon.counter_stamina, true, true)
+	_start_attack(atk, 0.0, true, true)
 	_facing = aim
 	if rig != null:
 		rig.spawn_shockwave_ring(current_weapon.counter_tint, 34.0, 0.22)
@@ -903,8 +1185,12 @@ func _try_start_belt_item() -> bool:
 			sfx.play("ui_click", 0.04, -6.0)
 		return false
 	var item: Dictionary = check.get("item", {})
+	if habit_memory != null and in_combat and str(item.get("id", "")) == "bandage":
+		habit_memory.record_heal(cores.hp / maxf(cores.max_hp, 1.0))
 	_active_belt_item = item
 	_item_cast_duration = float(item.get("cast_time", 1.3))
+	if str(item.get("id", "")) == "bandage":
+		_item_cast_duration /= cores.get_bandage_speed_mult()
 	_state_timer = _item_cast_duration
 	_item_committed = false
 	is_blocking = false
@@ -928,6 +1214,8 @@ func request_use_item_from_inventory(item_id: String) -> bool:
 	var item: Dictionary = check.get("item", {})
 	_active_belt_item = item
 	_item_cast_duration = float(item.get("cast_time", 1.3))
+	if str(item.get("id", "")) == "bandage":
+		_item_cast_duration /= cores.get_bandage_speed_mult()
 	_state_timer = _item_cast_duration
 	_item_committed = false
 	_attack_btn_down = false
@@ -939,7 +1227,7 @@ func request_use_item_from_inventory(item_id: String) -> bool:
 
 func _process_using_item(delta: float, move_input: Vector2) -> void:
 	_state_timer -= delta
-	if Input.is_action_just_pressed("dodge") and cores.stamina >= 16.0:
+	if Input.is_action_just_pressed("dodge") and cores.can_dodge():
 		_active_belt_item = {}
 		_start_roll(move_input)
 		return
@@ -961,10 +1249,6 @@ func _process_using_item(delta: float, move_input: Vector2) -> void:
 			var msg := str(res.get("msg", ""))
 			if msg != "":
 				emit_signal("toast_requested", msg, tint)
-			if bool(res.get("toxicity_procced", false)):
-				if sfx:
-					sfx.play("status_proc", 0.04, -2.0)
-				emit_signal("toast_requested", "Передозировка: Отравление!", Color(0.42, 0.88, 0.38))
 
 	if _state_timer <= 0.0:
 		_active_belt_item = {}
@@ -978,6 +1262,11 @@ func _try_start_skill(skill: Dictionary, is_relic: bool = false) -> bool:
 			sfx.play("ui_click", 0.04, -6.0)
 		return false
 	if skill.is_empty():
+		return false
+	if soul_in_shadow and not is_relic:
+		emit_signal("toast_requested", "Пустой Сосуд: Душа у Тени — навыки Q недоступны (Медитация у Костра)", Color(0.70, 0.66, 0.92))
+		if sfx:
+			sfx.play("ui_click", 0.04, -6.0)
 		return false
 	var cost := float(skill.get("cost", 18.0))
 	if not cores.spend_focus(cost):
@@ -1000,13 +1289,22 @@ func _try_start_skill(skill: Dictionary, is_relic: bool = false) -> bool:
 	_current_skill_vfx = str(skill.get("vfx", "slash_sword"))
 	_current_skill_projectile = bool(skill.get("projectile", false))
 	_start_attack(atk, 0.0, bool(skill.get("hyperarmor", false)), true)
+	if is_relic and _current_skill_projectile and habit_memory != null and in_combat:
+		habit_memory.record_ranged_cast()
 	return true
 
 
 func _process_roll(delta: float, move_input: Vector2) -> void:
 	_state_timer -= delta
-	velocity = IsoMath.iso_move_velocity(_roll_dir, ROLL_SPEED * cores.get_move_speed_mult())
-	rig.set_pose("dodge", _facing, 1.0 - clampf(_state_timer / 0.30, 0.0, 1.0), 0.0, delta)
+	var roll_time := float(_defense.get("roll_time", 0.30))
+	var recovery := float(_defense.get("roll_recovery", 0.0))
+	var elapsed := roll_time + recovery - _state_timer
+	if elapsed < roll_time:
+		velocity = IsoMath.iso_move_velocity(_roll_dir, float(_defense.get("roll_speed", ROLL_SPEED)) * cores.get_move_speed_mult())
+	else:
+		# «Неуклюжий» хвост тяжёлого переката: герой гасит инерцию и на миг открыт.
+		velocity = velocity.lerp(Vector2.ZERO, clampf(18.0 * delta, 0.0, 1.0))
+	rig.set_pose("dodge", _facing, clampf(elapsed / roll_time, 0.0, 1.0), 0.0, delta)
 
 	# NieR-style instant Dodge Counter cancel as soon as a Perfect Dodge occurs
 	if _counter_window_timer > 0.0 and Input.is_action_just_pressed("attack_primary"):
@@ -1045,32 +1343,35 @@ func _process_charging_heavy(delta: float) -> void:
 	if Input.is_action_just_released("attack_primary") or not Input.is_action_pressed("attack_primary"):
 		_attack_btn_down = false
 		if _attack_hold_time >= 0.30:
-			_start_attack(current_weapon.heavy_attack, current_weapon.heavy_stamina, current_weapon.hyperarmor_on_heavy)
+			_start_attack(current_weapon.heavy_attack, 0.0, current_weapon.hyperarmor_on_heavy)
 		else:
 			var idx := _combo_step % current_weapon.combo_attacks.size()
 			var atk := current_weapon.combo_attacks[idx]
-			var cost := current_weapon.combo_stamina[idx]
 			var is_finisher := (idx == current_weapon.combo_attacks.size() - 1)
 			var ha := current_weapon.hyperarmor_on_finisher and is_finisher
 			_combo_step = (idx + 1) % current_weapon.combo_attacks.size()
 			_combo_reset_timer = 0.95
-			_start_attack(atk, cost, ha)
+			_start_attack(atk, 0.0, ha)
 
 
 func _start_roll(move_input: Vector2) -> void:
+	if not cores.try_spend_dodge_charge():
+		return
 	is_blocking = false
 	is_stealth = false
 	_is_skill_attack = false
 	_is_counter_attack = false
 	_is_ultimate_attack = false
 	_perfect_dodge_triggered_this_roll = false
-	cores.spend_stamina(16.0)
-	_stamina_regen_delay = 0.42 * cores.get_stamina_regen_delay_mult()
-	_iframe_timer = 0.28
+	_iframe_timer = float(_defense.get("iframes", 0.28))
 	_roll_dir = move_input.normalized() if move_input.length_squared() > 0.01 else _facing
+	if habit_memory != null and in_combat:
+		var ref_enemy: Node2D = lock_on_target if (lock_on_target != null and is_instance_valid(lock_on_target)) else _find_nearest_living_enemy(160.0)
+		if ref_enemy != null:
+			habit_memory.record_roll(_roll_dir, ref_enemy.global_position - global_position)
 	_facing = _roll_dir
 	_state = State.ROLL
-	_state_timer = 0.30
+	_state_timer = float(_defense.get("roll_time", 0.30)) + float(_defense.get("roll_recovery", 0.0))
 	_buffered_action = ""
 	emit_signal("combat_activity")
 	if sfx:
@@ -1096,13 +1397,7 @@ func _try_context_finisher() -> bool:
 	return false
 
 
-func _start_attack(atk: CombatTypes.AttackData, stam_cost: float, hyperarmor: bool, keep_special_flags: bool = false) -> void:
-	if stam_cost > 0.0 and cores.stamina < 4.0:
-		_is_skill_attack = false
-		_is_counter_attack = false
-		_is_ultimate_attack = false
-		_state = State.LOCOMOTION
-		return
+func _start_attack(atk: CombatTypes.AttackData, _stam_cost: float, hyperarmor: bool, keep_special_flags: bool = false) -> void:
 	if not keep_special_flags:
 		_is_skill_attack = false
 		_is_counter_attack = false
@@ -1110,18 +1405,21 @@ func _start_attack(atk: CombatTypes.AttackData, stam_cost: float, hyperarmor: bo
 		_current_attack_360 = false
 		_current_ult_pattern = ""
 		_current_lunge_override = -1.0
-	cores.spend_stamina(stam_cost)
-	_stamina_regen_delay = 0.50 * cores.get_stamina_regen_delay_mult()
 	is_blocking = false
 	_current_attack = atk
 	_current_hyperarmor = hyperarmor
 	_hit_targets.clear()
 	_buffered_action = ""
 	if not _is_counter_attack:
-		_facing = _get_aim_direction()
+		_facing = _get_aim_direction(195.0 if _current_skill_projectile else 78.0)
 	_state = State.ATTACK_WINDUP
 	_state_timer = atk.windup_time
 	emit_signal("combat_activity")
+	if habit_memory != null and in_combat and current_weapon != null and not _is_skill_attack and not _is_ultimate_attack:
+		if atk == current_weapon.heavy_attack:
+			habit_memory.record_heavy_attack()
+		elif current_weapon.combo_attacks.has(atk):
+			habit_memory.record_light_attack(Time.get_ticks_msec() / 1000.0)
 
 
 func _emit_ultimate_projectiles() -> void:
@@ -1173,7 +1471,7 @@ func _process_attack_windup(delta: float) -> void:
 			slash_tag = _current_skill_vfx if _current_skill_vfx != "" else current_weapon.slash_tag
 			rig.spawn_hit_burst(_current_skill_tint, 10)
 			if _current_skill_projectile:
-				_facing = _get_aim_direction()
+				_facing = _get_aim_direction(195.0)
 				var candy_mult := cores.get_candy_damage_mult()
 				emit_signal("player_projectile_requested", global_position + _facing * 8.0, _facing, slash_tag, _current_attack.damage * candy_mult, _current_attack.posture_damage * candy_mult, _current_skill_tint)
 		elif cores.oil_buff_timer > 0.0:
@@ -1220,7 +1518,10 @@ func _process_attack_active(delta: float) -> void:
 
 func _deliver_hit(enemy: Node2D) -> void:
 	var dmg := _current_attack.damage * cores.get_candy_damage_mult()
-	var pos_dmg := _current_attack.posture_damage * cores.get_candy_damage_mult()
+	var pos_dmg := _current_attack.posture_damage * cores.get_candy_damage_mult() * cores.get_flow_posture_mult()
+	if _is_counter_attack:
+		dmg *= _counter_power
+		pos_dmg *= _counter_power
 	if cores.oil_buff_timer > 0.0 and not _is_skill_attack and not _is_ultimate_attack:
 		dmg *= 1.20
 	if empowered_strike:
@@ -1239,6 +1540,11 @@ func _deliver_hit(enemy: Node2D) -> void:
 	var hs := _current_attack.hit_stop
 	var shake := 3.0 if _current_attack.is_heavy else 1.5
 	if bool(hit_res.get("evaded", false)):
+		return
+	elif bool(hit_res.get("parried_player", false)):
+		if sfx:
+			sfx.play("parry_clang", 0.04, 0.0)
+		apply_enemy_parry_stun(enemy, float(hit_res.get("stun_dur", 1.05)))
 		return
 	elif bool(hit_res.get("deflected", false)):
 		hs = 0.09
@@ -1289,16 +1595,18 @@ func _deliver_hit(enemy: Node2D) -> void:
 			sfx.play("counter_strike", 0.04, 0.0)
 	else:
 		if sfx:
-			sfx.play("hit_impact", 0.08, -2.0)
+			sfx.play("hit_flesh_heavy" if _current_attack.is_heavy else "hit_flesh", 0.08, -1.0)
 	emit_signal("hit_stop_requested", hs, shake)
+	emit_signal("camera_kick_requested", push_dir, 2.0 if (_current_attack.is_heavy or bool(hit_res.get("broken", false))) else 1.0)
 
 
 func _process_attack_recovery(delta: float, move_input: Vector2) -> void:
 	_state_timer -= delta
 	velocity = velocity.lerp(Vector2.ZERO, 10.0 * delta)
-	rig.set_pose("attack", _facing, 1.0, 0.0, delta)
+	var rec_prog := 1.0 - clampf(_state_timer / maxf(_current_attack.recovery_time, 0.01), 0.0, 1.0)
+	rig.set_pose("recovery", _facing, rec_prog, 0.0, delta)
 
-	if Input.is_action_just_pressed("dodge") and cores.stamina >= 16.0:
+	if Input.is_action_just_pressed("dodge") and cores.can_dodge():
 		_is_skill_attack = false
 		_is_counter_attack = false
 		_is_ultimate_attack = false
@@ -1338,23 +1646,28 @@ func receive_enemy_attack(
 	knock_dir: Vector2,
 	status_id: String = "",
 	status_amt: float = 0.0,
-	attacker: Node2D = null
+	attacker: Node2D = null,
+	attack_flags: Dictionary = {}
 ) -> String:
 	if _state == State.DEAD:
 		return "dead"
 
 	# Perfect Dodge (NieR: Automata style) when an enemy strike/bolt passes through roll i-frames
 	if _iframe_timer > 0.0:
-		if _state == State.ROLL and not _perfect_dodge_triggered_this_roll:
+		if _state == State.ROLL and not _perfect_dodge_triggered_this_roll and bool(_defense.get("perfect_dodge", true)):
 			_perfect_dodge_triggered_this_roll = true
+			# Идеальный уворот даёт только позицию и окно контратаки (+заряд Рывка).
+			# Поток и урон по Стойке — награда за парирование (RULES.md).
 			_open_counter_window("dodge", attacker)
-			_award_combat_focus(20.0)
+			cores.refund_dodge_charge(1)
 			if rig != null:
 				rig.spawn_perfect_dodge_vfx()
 			if sfx != null:
 				sfx.play("perfect_dodge", 0.04, -1.0)
-			emit_signal("hit_stop_requested", 0.065, 1.8)
+			emit_signal("hit_stop_requested", 0.045, 0.8)
 			emit_signal("combat_activity")
+			if habit_memory != null:
+				habit_memory.record_defense("dodged")
 		return "dodged"
 
 	emit_signal("combat_activity")
@@ -1362,39 +1675,74 @@ func receive_enemy_attack(
 	var fwd_w := Vector2(_facing.x, _facing.y * 2.0).normalized()
 	var front_facing := fwd_w.dot(-to_enemy) > -0.15
 
-	# Perfect Parry (Deflect) -> opens Counter-Attack window + grants Focus/Core
+	# Perfect Parry (Deflect) -> resets spam penalty, refunds 1 Dodge Charge & opens Counter-Attack window
 	if is_blocking and _parry_window_timer > 0.0 and front_facing:
-		_open_counter_window("parry", attacker)
+		_parry_spam_count = 0
+		_parry_spam_reset_timer = 0.0
+		if habit_memory != null:
+			habit_memory.record_defense("parried")
+		_register_waver_parry(attacker)
+		# Контратака после парирования — только у стилей, где оно «полное».
+		# У лёгких (Тень) парирование просто отбивает удар.
+		var parry_full := float(_defense.get("parry_counter_mult", 1.0)) > 0.0
+		if parry_full:
+			_open_counter_window("parry", attacker)
 		_block_counter_timer = 0.0
-		_award_combat_focus(24.0)
-		if current_weapon.parry_stamina_gain > 0.0:
-			cores.stamina = minf(MAX_STAMINA, cores.stamina + current_weapon.parry_stamina_gain)
+		if parry_full:
+			cores.refund_dodge_charge(1)
+		var bonus_focus := current_weapon.parry_bonus_focus if (current_weapon != null and parry_full) else 0.0
+		_award_combat_focus(float(_defense.get("parry_focus", 24.0)) + bonus_focus)
+		if parry_full and current_weapon != null and current_weapon.parry_empower_posture_mult > 1.0:
 			empowered_strike = true
 			rig.set_empowered_glow(true)
-		rig.spawn_parry_sparks()
+		var to_attacker := -knock_dir
+		if attacker != null and is_instance_valid(attacker):
+			to_attacker = attacker.global_position - global_position
+		rig.spawn_deflect_clash(to_attacker)
 		if sfx:
-			sfx.play("parry_clang", 0.04, 1.0)
-		emit_signal("hit_stop_requested", 0.11, 3.5)
+			sfx.play("parry_clang", 0.05, 1.0)
+			sfx.play("parry_spark", 0.06, -3.0)
+		if not parry_full:
+			# Лёгкий стиль: удар отбит без урона, но враг не сбит с ритма
+			# (не теряет Стойку и не шатается) — продолжать серию придётся уворотом.
+			emit_signal("hit_stop_requested", 0.05, 1.0)
+			emit_signal("camera_kick_requested", to_attacker, 1.0)
+			return "blocked"
+		# Хитстоп 85 мс (цель 60–90 мс) + толчок камеры к врагу.
+		emit_signal("hit_stop_requested", 0.085, 1.6)
+		emit_signal("camera_kick_requested", to_attacker, 2.0)
 		return "parried"
 
+	var knock_spd := float(attack_flags.get("knockback_speed", 82.0))
+	var focus_loss_ov := float(attack_flags.get("focus_loss_override", -1.0))
+
 	# Standard Guard Block -> drains Focus (towards 0 = Concentration Break stun on 6s CD)
-	if is_blocking and front_facing and cores.stamina >= 10.0:
-		cores.spend_stamina(20.0 * cores.get_block_stamina_mult())
-		_stamina_regen_delay = 0.55 * cores.get_stamina_regen_delay_mult()
+	# Любой исход, кроме идеального парирования, обрывает серию Колебания.
+	_reset_waver_chain()
+	if is_blocking and front_facing:
+		if habit_memory != null:
+			habit_memory.record_defense("blocked")
 		_block_counter_timer = GUARD_COUNTER_WINDOW
-		cores.hp = maxf(0.0, cores.hp - damage * 0.15)
-		velocity = IsoMath.iso_move_velocity(knock_dir, 68.0)
+		cores.hp = maxf(0.0, cores.hp - damage * float(_defense.get("block_chip", 0.15)))
+		var block_push := knock_spd * 0.85 if bool(attack_flags.get("guard_break_push", false)) else 68.0
+		velocity = IsoMath.iso_move_velocity(knock_dir, block_push)
+		rig.spawn_guard_sparks()
 		if sfx:
 			sfx.play("block_thud", 0.06, -1.0)
-		emit_signal("hit_stop_requested", 0.055, 2.0)
+		emit_signal("hit_stop_requested", 0.045, 1.2)
+		emit_signal("camera_kick_requested", knock_dir, 1.0)
 		if cores.hp <= 0.0:
 			_die()
 			return "killed"
-		_apply_defense_focus_loss(maxf(14.0, posture_dmg * 0.65))
+		var blk_focus_loss := maxf(14.0, focus_loss_ov) if focus_loss_ov >= 0.0 else maxf(14.0, posture_dmg * 0.65)
+		_apply_defense_focus_loss(blk_focus_loss * cores.get_depleted_block_focus_mult() * float(_defense.get("block_focus_mult", 1.0)))
 		return "blocked"
 
 	# Direct Hit -> drains Focus & applies damage/status
-	var final_dmg := damage * (0.80 if _current_hyperarmor else 1.0) * cores.get_phys_damage_taken_mult()
+	if habit_memory != null:
+		habit_memory.record_defense("hit")
+	var is_crit := bool(attack_flags.get("is_crit", false))
+	var final_dmg := damage * (0.80 if (_current_hyperarmor and not is_crit) else 1.0) * cores.get_phys_damage_taken_mult()
 	cores.hp = maxf(0.0, cores.hp - final_dmg)
 
 	if _state == State.USING_ITEM:
@@ -1416,28 +1764,46 @@ func receive_enemy_attack(
 				emit_signal("toast_requested", "КРОВОТЕЧЕНИЕ! Перевязка [R] остановит кровь", Color(0.95, 0.28, 0.32))
 			elif status_id == "frost":
 				emit_signal("toast_requested", "ОБМОРОЖЕНИЕ (-25% скорость, +20% физ. урон)", Color(0.45, 0.85, 1.0))
-	elif damage >= 30.0:
+	elif damage >= 30.0 and not is_crit:
 		var proc_res := cores.add_status("frost", 36.0)
 		if proc_res == "procced":
 			if sfx:
 				sfx.play("status_proc", 0.04, -2.0)
 			emit_signal("toast_requested", "ОБМОРОЖЕНИЕ (-25% скорость, +20% физ. урон)", Color(0.45, 0.85, 1.0))
 
-	rig.trigger_hit_flash(0.14)
-	rig.spawn_hit_burst(Color(0.76, 0.16, 0.18), 10)
-	if sfx:
-		sfx.play("hit_impact", 0.06, 0.0)
-	emit_signal("hit_stop_requested", 0.075, 3.2)
+	rig.trigger_hit_flash(0.16 if is_crit else 0.14)
+	rig.spawn_hit_burst(Color(0.92, 0.18, 0.18) if is_crit else Color(0.76, 0.16, 0.18), 16 if is_crit else 10)
+	if is_crit:
+		rig.spawn_shockwave_ring(Color(1.0, 0.32, 0.24), 44.0, 0.28)
+		if sfx:
+			sfx.play("riposte_boom", 0.04, 0.0)
+		emit_signal("hit_stop_requested", 0.12, 4.4)
+		emit_signal("camera_kick_requested", knock_dir, 3.0)
+		emit_signal("toast_requested", "КРИТИЧЕСКИЙ УДАР ВРАГА! (-%d ОЗ)" % int(round(final_dmg)), Color(1.0, 0.32, 0.28))
+	else:
+		if sfx:
+			sfx.play("player_hurt", 0.06, -1.0)
+		emit_signal("hit_stop_requested", 0.07, 2.6)
+		emit_signal("camera_kick_requested", knock_dir, 2.0)
 
 	if cores.hp <= 0.0:
 		_die()
 		return "killed"
 
-	var broke_focus := _apply_defense_focus_loss(maxf(18.0, posture_dmg * 0.95))
+	var direct_focus_loss := focus_loss_ov if focus_loss_ov >= 0.0 else maxf(18.0, posture_dmg * 0.95)
+	var broke_focus := _apply_defense_focus_loss(direct_focus_loss)
+	if is_crit:
+		velocity = IsoMath.iso_move_velocity(knock_dir, knock_spd)
+		if not broke_focus:
+			_state = State.STAGGER
+			_state_timer = 0.28
+		return "hit"
+
+	var custom_stun := float(attack_flags.get("custom_stun_dur", 0.24))
 	if not broke_focus and not _current_hyperarmor:
-		velocity = IsoMath.iso_move_velocity(knock_dir, 82.0)
+		velocity = IsoMath.iso_move_velocity(knock_dir, knock_spd)
 		_state = State.STAGGER
-		_state_timer = 0.24
+		_state_timer = custom_stun
 	return "hit"
 
 
@@ -1451,7 +1817,6 @@ func _die() -> void:
 	_counter_window_timer = 0.0
 	_active_belt_item = {}
 	cores.hp_hot_remaining = 0.0
-	cores.focus_hot_remaining = 0.0
 	if rig != null:
 		rig.set_counter_window_glow(false)
 		rig.set_ultimate_ready_aura(false)
