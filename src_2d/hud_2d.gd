@@ -13,6 +13,8 @@ signal pause_opened
 signal pause_closed
 signal inventory_use_item_requested(item_id: String)
 signal weapon_equip_requested(weapon_id: String)
+signal class_style_selected(style_id: String)
+signal class_relic_selected(soul_id: String)
 
 var _ui_tex: Texture2D
 var _frames_tex: Texture2D
@@ -61,6 +63,8 @@ var _interact_prompt: Label
 var _enemy_overlay: HudEnemyOverlay2D
 var _pause_menu: HudPauseMenu2D
 var _modals: HudModals2D
+var _class_menu: HudClassMenu2D
+var _skill_tree: HudSkillTree2D
 
 var _last_player: Player2D = null
 var _combat_timer: float = 4.0
@@ -86,12 +90,45 @@ func _ready() -> void:
 
 
 func _sync_overlay_rects() -> void:
-	for ctrl in [_hud_root, _enemy_overlay, _pause_menu, _modals]:
+	for ctrl in [_hud_root, _enemy_overlay, _pause_menu, _modals, _class_menu, _skill_tree]:
 		if ctrl != null and is_instance_valid(ctrl):
 			(ctrl as Control).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
+# Плейсхолдеры для иконок, которых ещё нет в ui_icons (их рисует тред графики).
+const ICON_PLACEHOLDERS: Dictionary = {
+	"status_burn": "skill_ember",
+	"weapon_warden_mace": "weapon_north_sword",
+	"weapon_twin_cleavers": "weapon_ash_greataxe",
+	"weapon_twin_daggers": "weapon_north_sword",
+	"weapon_viper_sickle": "weapon_north_sword",
+	"weapon_katana": "weapon_north_sword",
+	"weapon_naginata": "weapon_ash_greataxe",
+	"weapon_frost_staff": "skill_frost",
+	"weapon_rune_blade": "weapon_north_sword",
+	"weapon_cinder_gauntlet": "skill_ember",
+	"weapon_ember_staff": "skill_ember",
+	"skill_shield_ram": "skill_rush",
+	"skill_warden_oath": "icon_counter",
+	"skill_blood_whirl": "status_bleed",
+	"skill_shadow_step": "icon_stealth",
+	"skill_smoke_veil": "icon_stealth",
+	"skill_iaido": "skill_rush",
+	"skill_blade_wave": "skill_rush",
+	"skill_frost_ring": "skill_frost",
+	"skill_fire_fan": "skill_ember",
+	"skill_venom_dagger": "status_poison",
+	"item_throwing_knives": "weapon_north_sword",
+	"item_fire_flask": "item_ash_resin",
+	"item_frost_salt": "status_frost",
+	"item_poison_oil": "status_poison",
+	"item_smoke_bomb": "icon_stealth",
+}
+
+
 func _icon_rect(tag_name: String) -> Rect2:
+	if not AssetCache2D.get_sprite_meta("ui_icons").get("tags", {}).has(tag_name):
+		tag_name = str(ICON_PLACEHOLDERS.get(tag_name, tag_name))
 	return AssetCache2D.get_tag_region("ui_icons", tag_name)
 
 
@@ -122,11 +159,34 @@ func is_match_ended() -> bool:
 
 
 func is_any_modal_open() -> bool:
-	return _is_paused or is_bonfire_open() or is_merchant_open() or is_match_ended()
+	return _is_paused or is_bonfire_open() or is_merchant_open() or is_match_ended() or is_class_menu_open()
 
 
 func is_menu_open() -> bool:
-	return _is_paused or is_bonfire_open() or is_merchant_open()
+	return _is_paused or is_bonfire_open() or is_merchant_open() or is_class_menu_open()
+
+
+func is_class_menu_open() -> bool:
+	return _class_menu != null and _class_menu.is_open
+
+
+func is_skill_tree_open() -> bool:
+	return _skill_tree != null and _skill_tree.is_open
+
+
+func open_skill_tree(player: Player2D) -> void:
+	if player == null or _skill_tree == null:
+		return
+	_skill_tree.open_menu(player)
+
+
+func open_class_menu(player: Player2D) -> void:
+	if player == null or _class_menu == null:
+		return
+	_last_player = player
+	_sync_overlay_rects()
+	player.lock_combat_input(0.25)
+	_class_menu.open_menu(player)
 
 
 func notify_combat_activity(duration: float = 3.0) -> void:
@@ -198,8 +258,7 @@ func set_weapon_info(weapon_def: WeaponDb2D.WeaponDef, silent: bool = false) -> 
 	if weapon_def == null:
 		return
 	if _slot_weapon != null:
-		var icon_tag := "weapon_ash_greataxe" if weapon_def.id == "ash_greataxe" else "weapon_north_sword"
-		_slot_weapon.icon_region = _icon_rect(icon_tag)
+		_slot_weapon.icon_region = _icon_rect(weapon_def.icon_tag)
 		_slot_weapon.queue_redraw()
 	if not silent:
 		_show_switch_hint(weapon_def.display_name, Color(0.95, 0.90, 0.76))
@@ -216,6 +275,8 @@ func open_bonfire_menu(player: Player2D) -> void:
 
 
 func close_bonfire_menu() -> void:
+	if is_skill_tree_open():
+		_skill_tree.close_menu()
 	if _modals != null:
 		_modals.close_bonfire_menu()
 
@@ -259,6 +320,11 @@ func clear_outcome() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _pause_menu != null and _pause_menu.is_listening_for_bind():
+		return
+	if event.is_action_pressed("class_menu") and not is_any_modal_open() and _last_player != null:
+		if _last_player._state != Player2D.State.DEAD:
+			open_class_menu(_last_player)
+			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("pause_menu"):
 		if is_bonfire_open():
@@ -325,7 +391,7 @@ func update_state(
 			_switch_hint_label.modulate.a = _switch_hint_timer / 0.45
 
 	var c := player.cores
-	var ult_info := player.get_active_ultimate()
+	var ult_info := player.get_charged_skill()
 	var ult_ready := c.is_ultimate_ready()
 	var ult_tint: Color = ult_info.get("tint", Color(1.0, 0.86, 0.42))
 	var any_alerted := false
@@ -387,7 +453,7 @@ func update_state(
 		if ult_ready:
 			var pulse := 0.72 + 0.28 * sin(Time.get_ticks_msec() * 0.008)
 			_focus_ult_ready_label.visible = true
-			_focus_ult_ready_label.text = "✦ ПОТОК +15% | УЛЬТ [ПКМ+ЛКМ]"
+			_focus_ult_ready_label.text = "✦ ПОТОК +15%% | [Q] ЗАРЯЖЕН: %s" % str(ult_info.get("name", "—"))
 			_focus_ult_ready_label.modulate = Color(ult_tint.r, ult_tint.g, ult_tint.b, pulse)
 		else:
 			_focus_ult_ready_label.visible = false
@@ -406,14 +472,15 @@ func update_state(
 	if not q_sk.is_empty():
 		var q_cost := float(q_sk.get("cost", 0.0))
 		_slot_q.icon_region = _icon_rect(str(q_sk.get("icon", "skill_earth")))
-		_slot_q.icon_tint = Color.WHITE if c.focus >= q_cost else Color(0.42, 0.45, 0.52, 0.75)
+		var q_charged := player.is_charged_ready()
+		_slot_q.icon_tint = Color.WHITE if (c.focus >= q_cost or q_charged) else Color(0.42, 0.45, 0.52, 0.75)
+		_slot_q.overlay_glow = Color(ult_tint.r, ult_tint.g, ult_tint.b, 0.20 + 0.12 * sin(Time.get_ticks_msec() * 0.008)) if q_charged else Color(0, 0, 0, 0)
 		_slot_q.queue_redraw()
-		_slot_q_cost.text = "%d" % int(q_cost)
-		_slot_q_cost.modulate = Color(0.56, 0.86, 1.0) if c.focus >= q_cost else Color(0.75, 0.35, 0.35)
+		_slot_q_cost.text = "✦" if q_charged else "%d" % int(q_cost)
+		_slot_q_cost.modulate = ult_tint if q_charged else (Color(0.56, 0.86, 1.0) if c.focus >= q_cost else Color(0.75, 0.35, 0.35))
 
 	if player.current_weapon != null:
-		var w_tag := "weapon_ash_greataxe" if player.current_weapon.id == "ash_greataxe" else "weapon_north_sword"
-		_slot_weapon.icon_region = _icon_rect(w_tag)
+		_slot_weapon.icon_region = _icon_rect(player.current_weapon.icon_tag)
 		if c.oil_buff_timer > 0.0:
 			_slot_weapon.overlay_glow = Color(1.0, 0.46, 0.16, 0.22)
 		elif player.empowered_strike:
@@ -539,6 +606,16 @@ func _update_status_icons(player: Player2D, c: ResourceCores2D) -> void:
 		active.append({"icon": "status_bleed", "txt": "%d%%" % int(round(c.bleed_buildup)), "col": Color(0.94, 0.52, 0.54)})
 	if c.poison_active_timer > 0.0:
 		active.append({"icon": "status_poison", "txt": "%.0fс" % c.poison_active_timer, "col": Color(0.46, 0.90, 0.48)})
+	if c.burn_active_timer > 0.0:
+		active.append({"icon": "status_burn", "txt": "%.0fс" % c.burn_active_timer, "col": Color(1.0, 0.56, 0.22)})
+	if player.oath_timer > 0.0:
+		active.append({"icon": "skill_warden_oath", "txt": "%.0fс" % player.oath_timer, "col": Color(1.0, 0.90, 0.56)})
+	if c.frost_salt_timer > 0.0:
+		active.append({"icon": "item_frost_salt", "txt": "%.0fс" % c.frost_salt_timer, "col": Color(0.60, 0.90, 1.0)})
+	if c.poison_oil_timer > 0.0:
+		active.append({"icon": "item_poison_oil", "txt": "%.0fс" % c.poison_oil_timer, "col": Color(0.52, 0.88, 0.36)})
+	if c.meal_buff_timer > 0.0 and c.active_meal_id == "fish_stew":
+		active.append({"icon": "meal_stew", "txt": "%.0fс" % c.meal_buff_timer, "col": Color(0.84, 0.78, 0.62)})
 	if c.oil_buff_timer > 0.0:
 		active.append({"icon": "item_ash_resin", "txt": "%.0fс" % c.oil_buff_timer, "col": Color(1.0, 0.60, 0.24)})
 	if c.candy_buff_timer > 0.0:
@@ -910,6 +987,29 @@ func _build_submodules() -> void:
 	_modals.merchant_buy_requested.connect(func(item_id: String) -> void: emit_signal("merchant_buy_requested", item_id))
 	_modals.merchant_closed.connect(func() -> void: emit_signal("merchant_closed"))
 	add_child(_modals)
+
+	_class_menu = HudClassMenu2D.new()
+	_class_menu.name = "ClassMenu"
+	_class_menu.setup(_ui_tex, Callable(self, "_icon_rect"))
+	_class_menu.class_selected.connect(func(style_id: String) -> void: emit_signal("class_style_selected", style_id))
+	_class_menu.relic_selected.connect(func(soul_id: String) -> void: emit_signal("class_relic_selected", soul_id))
+	_class_menu.menu_closed.connect(func() -> void:
+		if _last_player != null:
+			_last_player.lock_combat_input(0.25)
+	)
+	add_child(_class_menu)
+
+	_skill_tree = HudSkillTree2D.new()
+	_skill_tree.name = "SkillTreeMenu"
+	_skill_tree.menu_closed.connect(func() -> void:
+		if _last_player != null and is_bonfire_open():
+			refresh_bonfire_menu(_last_player)
+	)
+	add_child(_skill_tree)
+	_modals.bonfire_learn_requested.connect(func() -> void:
+		if _last_player != null:
+			open_skill_tree(_last_player)
+	)
 
 
 func _make_key_badge(txt: String, pos: Vector2, col: Color) -> Label:

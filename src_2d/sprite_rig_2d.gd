@@ -33,6 +33,8 @@ var _empowered: bool = false
 var _counter_glow: bool = false
 var _ult_ready_aura: bool = false
 var _ult_ready_tint: Color = Color(1.0, 0.88, 0.46, 1.0)
+# Плейсхолдер-цвет Стиля героя, пока у всех классов общий спрайт.
+var class_tint: Color = Color.WHITE
 var _weapon_tag: String = "north_sword"
 var _offhand_tag: String = "north_shield"
 var _show_offhand: bool = true
@@ -106,7 +108,11 @@ class PerilousRune2D extends Node2D:
 		draw_rect(Rect2(-1.0, r * 0.30, 2.0, 2.0), core_col, true)
 
 
+var body_asset: String = ""
+
+
 func setup(asset_name: String, is_enemy: bool = false, default_weapon: String = "", default_offhand: String = "") -> void:
+	body_asset = asset_name
 	_rng.randomize()
 	_meta = _load_meta(asset_name)
 	_weapons_meta = _load_meta("weapons")
@@ -126,7 +132,7 @@ func setup(asset_name: String, is_enemy: bool = false, default_weapon: String = 
 	body_sprite.region_enabled = true
 	body_sprite.centered = true
 	var fh := float(_meta.get("frame_h", 48))
-	body_sprite.position = Vector2(0.0, -(fh * 0.5 - FOOT_MARGIN))
+	body_sprite.position = Vector2(0.0, -(fh * 0.5 - _foot_margin()))
 	add_child(body_sprite)
 
 	weapon_sprite = Sprite2D.new()
@@ -165,6 +171,25 @@ func setup(asset_name: String, is_enemy: bool = false, default_weapon: String = 
 		equip_weapon("enemy_greataxe", "")
 	else:
 		equip_weapon("north_sword", "north_shield")
+
+
+# Нижнее поле кадра под ногами: у больших листов (Рыцарь PixelLab) оно своё.
+func _foot_margin() -> float:
+	return float(_meta.get("foot_margin", FOOT_MARGIN))
+
+
+# Меч нарисован прямо в кадрах: отдельный спрайт оружия и процедурный изгиб не нужны.
+func has_baked_weapon() -> bool:
+	return bool(_meta.get("baked_weapon", false))
+
+
+# Есть ли в листе поза для текущего (или заданного) направления.
+func has_pose(anim_base: String, facing: Vector2 = Vector2.ZERO) -> bool:
+	if _meta.is_empty():
+		return false
+	var f := facing if facing.length_squared() > 0.0001 else _facing
+	var dir_name: String = IsoMath.dir_to_8way(f)["name"]
+	return (_meta.get("tags", {}) as Dictionary).has("%s_%s" % [anim_base, dir_name])
 
 
 func _load_meta(asset_name: String) -> Dictionary:
@@ -256,7 +281,10 @@ func _apply_weapon_frame(spr: Sprite2D, tag_name: String, is_main_hand: bool) ->
 		return
 	var tags: Dictionary = _weapons_meta.get("tags", {})
 	if not tags.has(tag_name):
-		return
+		# Плейсхолдер, пока у нового оружия нет своего спрайта (WeaponDb2D.SPRITE_PLACEHOLDERS).
+		tag_name = str(WeaponDb2D.SPRITE_PLACEHOLDERS.get(tag_name, ""))
+		if not tags.has(tag_name):
+			return
 	var f_idx := int(tags[tag_name]["from"])
 	var fw := int(_weapons_meta.get("frame_w", 32))
 	var fh := int(_weapons_meta.get("frame_h", 32))
@@ -315,6 +343,21 @@ func set_pose(
 
 	if use_recovery_last_frame:
 		_frame_idx = f_to
+	elif normalized_progress >= 0.0 and bool(_meta.get("progress_by_duration", false)):
+		# Прогресс фазы раскладывается по длительностям кадров: удержания замаха
+		# занимают свою долю времени, быстрый удар — свою.
+		var durs: Array = _meta.get("durations_ms", [])
+		var total := 0.0
+		for i in range(f_from, f_to + 1):
+			total += float(durs[i]) if i < durs.size() else 100.0
+		var target := clampf(normalized_progress, 0.0, 0.999) * total
+		var acc := 0.0
+		_frame_idx = f_to
+		for i in range(f_from, f_to + 1):
+			acc += float(durs[i]) if i < durs.size() else 100.0
+			if target < acc:
+				_frame_idx = i
+				break
 	elif normalized_progress >= 0.0:
 		var local_i := clampi(int(floor(clampf(normalized_progress, 0.0, 0.999) * float(count))), 0, count - 1)
 		_frame_idx = f_from + local_i
@@ -339,14 +382,14 @@ func set_pose(
 	var row := _frame_idx / cols
 
 	# Sakurai 3-phase combat kinematics (Fast Lead-In -> Apex Hold -> Pre-Strike Snap -> Follow-Through)
-	var base_body_pos := Vector2(0.0, -(float(fh) * 0.5 - FOOT_MARGIN))
+	var base_body_pos := Vector2(0.0, -(float(fh) * 0.5 - _foot_margin()))
 	var body_offset := Vector2.ZERO
 	var body_scale := Vector2.ONE
 	var socket_reach_offset := Vector2.ZERO
 	var dynamic_weapon_deg := weapon_angle_deg
 	var use_dynamic_curve := false
 
-	if normalized_progress >= 0.0:
+	if normalized_progress >= 0.0 and not has_baked_weapon():
 		var p := clampf(normalized_progress, 0.0, 1.0)
 		var face_n := _facing.normalized() if _facing.length_squared() > 0.0001 else Vector2(0.0, 1.0)
 		if anim_base == "windup" or anim_base == "windup_cleave" or anim_base == "windup_slam":
@@ -396,7 +439,7 @@ func set_pose(
 
 	# Position weapons on parsed hand sockets
 	var sockets: Array = _meta.get("sockets", [])
-	var hide_weapons := anim_base == "death" or anim_base == "dodge" or anim_base == "meditate" or anim_base == "use_item"
+	var hide_weapons := has_baked_weapon() or anim_base == "death" or anim_base == "dodge" or anim_base == "meditate" or anim_base == "use_item"
 	weapon_sprite.visible = not hide_weapons
 	offhand_sprite.visible = _show_offhand and not hide_weapons
 
@@ -409,7 +452,7 @@ func set_pose(
 			var sx := (float(arr[0]) + 0.5) - float(fw) * 0.5
 			if flip_h:
 				sx = -sx
-			var sy := (float(arr[1]) + 0.5) - (float(fh) - FOOT_MARGIN)
+			var sy := (float(arr[1]) + 0.5) - (float(fh) - _foot_margin())
 			var reach_x := -socket_reach_offset.x if flip_h else socket_reach_offset.x
 			weapon_sprite.position = Vector2(roundf(sx + reach_x), roundf(sy + socket_reach_offset.y))
 			weapon_sprite.z_index = -1 if behind else 1
@@ -426,7 +469,7 @@ func set_pose(
 				var lx := (float(larr[0]) + 0.5) - float(fw) * 0.5
 				if flip_h:
 					lx = -lx
-				var ly := (float(larr[1]) + 0.5) - (float(fh) - FOOT_MARGIN)
+				var ly := (float(larr[1]) + 0.5) - (float(fh) - _foot_margin())
 				offhand_sprite.position = Vector2(roundf(lx), roundf(ly))
 				offhand_sprite.z_index = -1 if (dir_name == "n" or dir_name == "ne") else 1
 				offhand_sprite.scale.x = -1.0 if flip_h else 1.0
@@ -530,8 +573,13 @@ func set_ultimate_ready_aura(active: bool, tint: Color = Color(1.0, 0.88, 0.46, 
 		_restore_tint()
 
 
+func set_class_tint(col: Color) -> void:
+	class_tint = col
+	_restore_tint()
+
+
 func _restore_tint() -> void:
-	var body_col := Color.WHITE
+	var body_col := class_tint
 	if _counter_glow:
 		body_col = Color(1.12, 1.24, 1.32, 1.0)
 	elif _ult_ready_aura:

@@ -57,6 +57,27 @@ const WAVER_POSTURE_MULT: float = 2.0
 var waver_timer: float = 0.0
 var _waver_fx_timer: float = 0.0
 
+# Статусы на враге (RULES.md → «Статусы»): шкала 0..100 копится от ударов,
+# оружия, навыков и предметов; при заполнении — эффект. Оглушение живёт отдельно (stun_buildup).
+#  bleed  — разовый урон 16% max HP (не больше 40)
+#  frost  — 4с: скорость ×0.55, урон по Стойке ×1.3
+#  poison — 6с: урон 3% max HP/с (не больше 4/с)
+#  burn   — 4с: 5 урона/с, Стойка не восстанавливается
+const STATUS_IDS: Array[String] = ["bleed", "frost", "poison", "burn"]
+const STATUS_DECAY_PER_SEC: float = 10.0
+const STATUS_COLORS: Dictionary = {
+	"bleed": Color(0.86, 0.16, 0.16),
+	"frost": Color(0.55, 0.88, 1.0),
+	"poison": Color(0.50, 0.86, 0.34),
+	"burn": Color(1.0, 0.52, 0.18),
+}
+@export var status_resist: float = 1.0
+var status_build: Dictionary = {}
+var status_timers: Dictionary = {}
+var _status_decay_delay: float = 0.0
+# Дым (Дымовая Завеса / шашка): враг не видит игрока, пока таймер идёт или пока его не ударят.
+var blind_timer: float = 0.0
+
 
 func _ensure_base_nodes(col_radius: float) -> void:
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
@@ -105,9 +126,108 @@ func apply_waver(duration: float = WAVER_DURATION) -> void:
 		sfx.play("focus_ready", 0.03, -2.0)
 
 
-## Множитель урона по Стойке (Колебание ×2).
+## Множитель урона по Стойке (Колебание ×2, Обморожение ×1.3).
 func waver_posture_mult() -> float:
-	return WAVER_POSTURE_MULT if is_wavering() else 1.0
+	var m := WAVER_POSTURE_MULT if is_wavering() else 1.0
+	if has_status("frost"):
+		m *= 1.3
+	return m
+
+
+func apply_smoke_blind(duration: float) -> void:
+	if _state == AIState.DEAD:
+		return
+	blind_timer = maxf(blind_timer, duration)
+	is_alerted = false
+	if _state == AIState.CHASE or _state == AIState.STRAFE or _state == AIState.GUARD or _state == AIState.RECOVERY:
+		_state = AIState.IDLE_PATROL
+	if rig != null:
+		rig.spawn_hit_burst(Color(0.66, 0.66, 0.74), 8)
+
+
+const STATUS_NAMES: Dictionary = {"bleed": "КРОВЬ", "frost": "ИНЕЙ", "poison": "ЯД", "burn": "ГОРИТ"}
+
+
+## Текст для полоски врага: активный статус, иначе самая полная шкала (>10%).
+func get_status_display() -> Dictionary:
+	for id in STATUS_IDS:
+		if has_status(id):
+			return {"text": "%s %.0fс" % [STATUS_NAMES[id], float(status_timers[id])], "col": STATUS_COLORS[id]}
+	var best := ""
+	var best_v := 10.0
+	for id in status_build.keys():
+		if float(status_build[id]) > best_v:
+			best_v = float(status_build[id])
+			best = str(id)
+	if best != "":
+		return {"text": "%s %d%%" % [STATUS_NAMES[best], int(best_v)], "col": STATUS_COLORS[best]}
+	if blind_timer > 0.0:
+		return {"text": "В ДЫМУ", "col": Color(0.74, 0.74, 0.80)}
+	return {}
+
+
+func has_status(id: String) -> bool:
+	return float(status_timers.get(id, 0.0)) > 0.0
+
+
+## Множитель скорости движения от статусов (Обморожение).
+func status_speed_mult() -> float:
+	return 0.55 if has_status("frost") else 1.0
+
+
+## Копит статус; true — шкала заполнилась и эффект сработал.
+func add_status_buildup(id: String, amount: float) -> bool:
+	if _state == AIState.DEAD or amount <= 0.0 or not STATUS_IDS.has(id):
+		return false
+	_status_decay_delay = 2.5
+	var v := float(status_build.get(id, 0.0)) + amount * status_resist
+	if v < 100.0:
+		status_build[id] = v
+		return false
+	status_build[id] = 0.0
+	var col: Color = STATUS_COLORS.get(id, Color.WHITE)
+	if rig != null:
+		rig.spawn_hit_burst(col, 14)
+		rig.spawn_shockwave_ring(col, 30.0, 0.26)
+	if sfx != null:
+		sfx.play("status_proc", 0.04, -2.0)
+	match id:
+		"bleed":
+			hp = maxf(0.0, hp - minf(40.0, max_hp * 0.16))
+			if hp <= 0.0:
+				_die()
+		"frost":
+			status_timers[id] = 4.0
+		"poison":
+			status_timers[id] = 6.0
+		"burn":
+			status_timers[id] = 4.0
+	return true
+
+
+func _tick_statuses(delta: float) -> void:
+	if blind_timer > 0.0:
+		blind_timer = maxf(0.0, blind_timer - delta)
+	for id in STATUS_IDS:
+		var t := float(status_timers.get(id, 0.0))
+		if t <= 0.0:
+			continue
+		status_timers[id] = maxf(0.0, t - delta)
+		var dps := 0.0
+		if id == "poison":
+			dps = minf(4.0, max_hp * 0.03)
+		elif id == "burn":
+			dps = 5.0
+		if dps > 0.0 and hp > 0.0:
+			hp = maxf(0.0, hp - dps * delta)
+			if hp <= 0.0:
+				_die()
+				return
+	if _status_decay_delay > 0.0:
+		_status_decay_delay -= delta
+	else:
+		for id in status_build.keys():
+			status_build[id] = maxf(0.0, float(status_build[id]) - STATUS_DECAY_PER_SEC * delta)
 
 
 func can_be_backstabbed(attacker_pos: Vector2) -> bool:
@@ -128,9 +248,12 @@ func _posture_decay_rate() -> float:
 
 
 func _tick_common_timers(delta: float) -> void:
+	_tick_statuses(delta)
+	if _state == AIState.DEAD:
+		return
 	if _posture_decay_delay > 0.0:
 		_posture_decay_delay -= delta
-	elif _state != AIState.POSTURE_BROKEN:
+	elif _state != AIState.POSTURE_BROKEN and not has_status("burn"):
 		posture = maxf(0.0, posture - _posture_decay_rate() * delta)
 
 	if _stun_decay_delay > 0.0:
@@ -325,6 +448,10 @@ func _reset_common_state(p_spawn: Vector2, start_facing: Vector2) -> void:
 	_pressure_reset_timer = 0.0
 	_def_cooldown = 0.0
 	waver_timer = 0.0
+	status_build.clear()
+	status_timers.clear()
+	_status_decay_delay = 0.0
+	blind_timer = 0.0
 	if rig != null:
 		rig.set_pose("idle", _facing, -1.0, 0.0, 0.0)
 
@@ -333,6 +460,8 @@ func _disable_corpse_physics() -> void:
 	_state = AIState.DEAD
 	is_alerted = false
 	waver_timer = 0.0
+	status_timers.clear()
+	status_build.clear()
 	velocity = Vector2.ZERO
 	z_index = -1
 	collision_layer = 0
@@ -343,6 +472,29 @@ func _disable_corpse_physics() -> void:
 
 func _die() -> void:
 	_disable_corpse_physics()
+
+
+## Механики-пассивы героя (Микири, Отскок, Толчок): сбить замах, прибавить Стойку.
+func apply_passive_stagger(posture_add: float, stagger_dur: float, from_pos: Vector2) -> void:
+	if _state == AIState.DEAD or _state == AIState.POSTURE_BROKEN:
+		return
+	posture = minf(max_posture, posture + posture_add * waver_posture_mult())
+	_posture_decay_delay = 2.0
+	_did_hit_this_swing = true
+	var push := IsoMath.iso_dir_normalized(global_position - from_pos)
+	velocity = IsoMath.iso_move_velocity(push, 130.0)
+	if posture >= max_posture:
+		_trigger_posture_break(2.6)
+		return
+	_state = AIState.STAGGER
+	_state_timer = stagger_dur
+	if rig != null:
+		rig.spawn_hit_burst(Color(1.0, 0.90, 0.60), 8)
+
+
+func clear_status(id: String) -> void:
+	status_build.erase(id)
+	status_timers.erase(id)
 
 
 ## Волна возвращения из астрала: враги рядом с местом смерти ошеломлены и отброшены.

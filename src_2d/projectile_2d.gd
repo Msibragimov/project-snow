@@ -12,6 +12,8 @@ var _from_player: bool = false
 var _life: float = 1.6
 var _anim_t: float = 0.0
 var _passed_player: bool = false
+# Статусы снаряда игрока: [[id, amount], ...] (оружие, навык, броски).
+var statuses: Array = []
 
 var _arena: Arena2D
 var _player: Node2D
@@ -105,7 +107,12 @@ func _physics_process(delta: float) -> void:
 				var closest := Geometry2D.get_closest_point_to_segment(enemy.global_position, prev_pos, next_pos)
 				if IsoMath.iso_distance(closest, enemy.global_position) <= 24.0:
 					var atk := CombatTypes.AttackData.new(_tag, _damage, _posture, 0.055, 36.0, false, false, false, false, 0.0, 0.0, 0.0, 0.0)
-					enemy.call("receive_attack", _damage, _posture, 8.0, _dir, atk)
+					var res: Variant = enemy.call("receive_attack", _damage, _posture, 8.0, _dir, atk)
+					var r: Dictionary = res if res is Dictionary else {}
+					if not statuses.is_empty() and enemy.has_method("add_status_buildup") and not bool(r.get("evaded", false)) and not bool(r.get("deflected", false)) and not bool(r.get("parried_player", false)):
+						var st_mult := 0.35 if bool(r.get("blocked", false)) else 1.0
+						for st in statuses:
+							enemy.call("add_status_buildup", str(st[0]), float(st[1]) * st_mult)
 					if _sfx != null:
 						_sfx.play("hit_impact", 0.08, -3.0)
 					_spawn_burst(_sprite.modulate)
@@ -119,6 +126,19 @@ func _physics_process(delta: float) -> void:
 				var res: String = str(_player.call("receive_enemy_attack", _damage, _posture, _dir, "", 0.0, src_node))
 				if res == "dodged":
 					_passed_player = true
+				elif (res == "parried" or res == "blocked") and _player.has_method("just_perfect_parried") and bool(_player.call("just_perfect_parried")) and bool(_player.call("has_passive", "reflect")):
+					# Отражение (Маг): парированный снаряд летит обратно в стрелка.
+					_from_player = true
+					_damage *= 1.5
+					_posture *= 1.5
+					_life = 1.6
+					if src_node != null:
+						_dir = IsoMath.iso_dir_normalized(src_node.global_position - global_position)
+					else:
+						_dir = -_dir
+					_sprite.rotation = atan2(_dir.y, _dir.x)
+					_sprite.modulate = Color(0.70, 0.90, 1.0)
+					return
 				else:
 					_spawn_burst(Color(0.92, 0.78, 0.44))
 					queue_free()

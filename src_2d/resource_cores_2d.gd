@@ -53,15 +53,33 @@ var bleed_buildup: float = 0.0
 var bleed_active_timer: float = 0.0
 var poison_buildup: float = 0.0
 var poison_active_timer: float = 0.0
+# Горение (5-й статус): 5с по 4 ОЗ/с, каждый перекат сбивает пламя на 2с.
+var burn_buildup: float = 0.0
+var burn_active_timer: float = 0.0
 
 var frost_resist_timer: float = 0.0
 var antidote_immune_timer: float = 0.0
 var oil_buff_timer: float = 0.0
+# Смазки клинка: удары копят статус (Морозная соль → Обморожение, Ядовитое масло → Яд).
+var frost_salt_timer: float = 0.0
+var poison_oil_timer: float = 0.0
 var candy_buff_timer: float = 0.0
 
 # Progression & Economy
 var gold: int = 40
+# true, когда надета Реликвия (навыки E доступны). Источник правды — equipped_relic.
 var relic_unlocked: bool = false
+# Найденные Реликвии (id Души) и надетая сейчас (ClassLoadouts2D.RELICS).
+var relics_owned: Array[String] = []
+var equipped_relic: String = ""
+# Опыт с врагов: каждый новый уровень даёт 1 очко навыка (как в Sekiro).
+var xp: int = 0
+var xp_level: int = 0
+var skill_points: int = 0
+var learned_nodes: Array[String] = []
+# Надетые навыки: Q — из своего древа, E — из древа Реликвии (id из SkillDb2D).
+var equipped_q: String = ""
+var equipped_e: String = ""
 var stash: Dictionary = {}
 
 const QUICK_SLOT_COUNT: int = 4
@@ -168,6 +186,90 @@ func _init_belt_items() -> void:
 			"combat_allowed": false,
 			"tint": Color(0.96, 0.72, 0.34),
 		},
+		{
+			"id": "throwing_knives",
+			"name": "Метательные ножи",
+			"icon": "item_throwing_knives",
+			"category": "consumable",
+			"desc": "Можно в бою. Бросок трёх ножей веером: копят Кровотечение.",
+			"charges": 0,
+			"start_charges": 0,
+			"max_charges": 4,
+			"auto_refill": false,
+			"cast_time": 0.5,
+			"combat_allowed": true,
+			"tint": Color(0.88, 0.88, 0.94),
+		},
+		{
+			"id": "fire_flask",
+			"name": "Огненная склянка",
+			"icon": "item_fire_flask",
+			"category": "consumable",
+			"desc": "Можно в бою. Бросок склянки: сильно копит Горение (враг горит 4с, Стойка не восстанавливается).",
+			"charges": 0,
+			"start_charges": 0,
+			"max_charges": 3,
+			"auto_refill": false,
+			"cast_time": 0.7,
+			"combat_allowed": true,
+			"tint": Color(1.0, 0.50, 0.18),
+		},
+		{
+			"id": "frost_salt",
+			"name": "Морозная соль",
+			"icon": "item_frost_salt",
+			"category": "consumable",
+			"desc": "Можно в бою. 30с удары оружием копят Обморожение (замедление, Стойка ×1.3).",
+			"charges": 0,
+			"start_charges": 0,
+			"max_charges": 2,
+			"auto_refill": false,
+			"cast_time": 1.2,
+			"combat_allowed": true,
+			"tint": Color(0.60, 0.90, 1.0),
+		},
+		{
+			"id": "poison_oil",
+			"name": "Ядовитое масло",
+			"icon": "item_poison_oil",
+			"category": "consumable",
+			"desc": "Можно в бою. 30с удары оружием копят Яд.",
+			"charges": 0,
+			"start_charges": 0,
+			"max_charges": 2,
+			"auto_refill": false,
+			"cast_time": 1.2,
+			"combat_allowed": true,
+			"tint": Color(0.52, 0.88, 0.36),
+		},
+		{
+			"id": "smoke_bomb",
+			"name": "Дымовая шашка",
+			"icon": "item_smoke_bomb",
+			"category": "consumable",
+			"desc": "Можно в бою. Скрытность, враги рядом теряют цель на 3с — можно зайти в спину.",
+			"charges": 0,
+			"start_charges": 0,
+			"max_charges": 3,
+			"auto_refill": false,
+			"cast_time": 0.4,
+			"combat_allowed": true,
+			"tint": Color(0.70, 0.70, 0.78),
+		},
+		{
+			"id": "fish_stew",
+			"name": "Рыбная похлёбка",
+			"icon": "meal_stew",
+			"category": "consumable",
+			"desc": "Только вне боя. 180с: заряды Рывка восстанавливаются на 15% быстрее (не лечит, заменяет другую еду).",
+			"charges": 0,
+			"start_charges": 0,
+			"max_charges": 2,
+			"auto_refill": false,
+			"cast_time": 2.2,
+			"combat_allowed": false,
+			"tint": Color(0.84, 0.78, 0.62),
+		},
 	]
 	quick_slots = DEFAULT_QUICK_SLOTS.duplicate()
 	belt_index = 0
@@ -196,12 +298,26 @@ func reset_fresh() -> void:
 
 	gold = 40
 	relic_unlocked = false
+	relics_owned.clear()
+	equipped_relic = ""
+	xp = 0
+	xp_level = 0
+	skill_points = 0
+	learned_nodes = SkillTrees2D.get_start_nodes()
+	equipped_q = ""
+	equipped_e = ""
 	stash = {
 		"north_candy": 0,
 		"ash_resin": 0,
 		"antidote": 0,
 		"ration": 0,
 		"smoked_venison": 0,
+		"throwing_knives": 0,
+		"fire_flask": 0,
+		"frost_salt": 0,
+		"poison_oil": 0,
+		"smoke_bomb": 0,
+		"fish_stew": 0,
 	}
 
 	clear_statuses_and_buffs(true)
@@ -219,11 +335,15 @@ func clear_statuses_and_buffs(clear_oil_and_food: bool = false) -> void:
 	bleed_active_timer = 0.0
 	poison_buildup = 0.0
 	poison_active_timer = 0.0
+	burn_buildup = 0.0
+	burn_active_timer = 0.0
 	hp_hot_remaining = 0.0
 	if clear_oil_and_food:
 		frost_resist_timer = 0.0
 		antidote_immune_timer = 0.0
 		oil_buff_timer = 0.0
+		frost_salt_timer = 0.0
+		poison_oil_timer = 0.0
 		candy_buff_timer = 0.0
 		active_meal_id = ""
 		meal_buff_timer = 0.0
@@ -290,8 +410,9 @@ func apply_defense_profile(profile: Dictionary) -> void:
 
 func get_dodge_recharge_duration() -> float:
 	var poison_mult: float = 1.25 if poison_active_timer > 0.0 else 1.0
+	var stew_mult: float = 0.85 if (meal_buff_timer > 0.0 and active_meal_id == "fish_stew") else 1.0
 	var spam_add := DefenseProfiles2D.SPAM_ADD_SEC * float(dodge_spam_stacks)
-	return dodge_recharge_base * weight_dodge_cd_mult * poison_mult + spam_add
+	return dodge_recharge_base * weight_dodge_cd_mult * poison_mult * stew_mult + spam_add
 
 
 func can_dodge() -> bool:
@@ -469,6 +590,10 @@ func tick(delta: float, in_combat: bool, _is_casting_focus: bool) -> Dictionary:
 		antidote_immune_timer = maxf(0.0, antidote_immune_timer - delta)
 	if oil_buff_timer > 0.0:
 		oil_buff_timer = maxf(0.0, oil_buff_timer - delta)
+	if frost_salt_timer > 0.0:
+		frost_salt_timer = maxf(0.0, frost_salt_timer - delta)
+	if poison_oil_timer > 0.0:
+		poison_oil_timer = maxf(0.0, poison_oil_timer - delta)
 	if candy_buff_timer > 0.0:
 		candy_buff_timer = maxf(0.0, candy_buff_timer - delta)
 
@@ -487,6 +612,9 @@ func tick(delta: float, in_combat: bool, _is_casting_focus: bool) -> Dictionary:
 	if poison_active_timer > 0.0:
 		poison_active_timer = maxf(0.0, poison_active_timer - delta)
 		hp = maxf(0.0, hp - 3.0 * delta)
+	if burn_active_timer > 0.0:
+		burn_active_timer = maxf(0.0, burn_active_timer - delta)
+		hp = maxf(0.0, hp - 4.0 * delta)
 
 	if _status_decay_delay > 0.0:
 		_status_decay_delay -= delta
@@ -495,6 +623,7 @@ func tick(delta: float, in_combat: bool, _is_casting_focus: bool) -> Dictionary:
 		frost_buildup = maxf(0.0, frost_buildup - STATUS_DECAY_PER_SEC * delta)
 		bleed_buildup = maxf(0.0, bleed_buildup - STATUS_DECAY_PER_SEC * delta)
 		poison_buildup = maxf(0.0, poison_buildup - STATUS_DECAY_PER_SEC * delta)
+		burn_buildup = maxf(0.0, burn_buildup - STATUS_DECAY_PER_SEC * delta)
 
 	if hp_hot_remaining > 0.0 and hp > 0.0:
 		var heal_mult := 0.50 if poison_active_timer > 0.0 else 1.0
@@ -566,6 +695,13 @@ func add_status(status_id: String, amount: float) -> String:
 			if poison_buildup >= 100.0:
 				poison_buildup = 0.0
 				poison_active_timer = 12.0
+				return "procced"
+			return "buildup"
+		"burn":
+			burn_buildup += amount
+			if burn_buildup >= 100.0:
+				burn_buildup = 0.0
+				burn_active_timer = 5.0
 				return "procced"
 			return "buildup"
 		"stun":
@@ -708,6 +844,26 @@ func commit_belt_item(item_id: String, in_combat: bool) -> Dictionary:
 			hp_core_gold = 0.0
 			focus_core_gold = 1.0
 			msg = "Золотое Ядро ОК (150с): +25% прироста ОК в бою"
+		"frost_salt":
+			frost_salt_timer = 30.0
+			poison_oil_timer = 0.0
+			msg = "Морозная соль: удары копят Обморожение (30с)"
+		"poison_oil":
+			poison_oil_timer = 30.0
+			frost_salt_timer = 0.0
+			msg = "Ядовитое масло: удары копят Яд (30с)"
+		"throwing_knives":
+			msg = ""
+		"fire_flask":
+			msg = ""
+		"smoke_bomb":
+			msg = "Дымовая шашка: враги потеряли цель"
+		"fish_stew":
+			active_meal_id = "fish_stew"
+			meal_buff_timer = 180.0
+			hp_core_gold = 0.0
+			focus_core_gold = 0.0
+			msg = "Рыбная похлёбка (180с): Рывок восстанавливается на 15% быстрее"
 		"smoked_venison":
 			active_meal_id = "smoked_venison"
 			meal_buff_timer = 180.0
@@ -752,9 +908,13 @@ func add_loot(rewards: Dictionary) -> String:
 	if g > 0:
 		gold += g
 		parts.append("+%d Золота" % g)
-	if bool(rewards.get("relic", false)):
-		relic_unlocked = true
-		parts.append("Реликвия Мага [E]")
+	var relic_v: Variant = rewards.get("relic", false)
+	if (relic_v is bool and relic_v) or (relic_v is String and relic_v != ""):
+		# Старый формат сундука (relic = true) — Реликвия Мага.
+		var soul_id: String = relic_v if relic_v is String else "mage"
+		if not relics_owned.has(soul_id):
+			relics_owned.append(soul_id)
+		parts.append("%s [E]" % str(ClassLoadouts2D.get_relic(soul_id).get("name", "Реликвия")))
 
 	# Backward-compatibility mapping for legacy scene properties
 	var mapped: Dictionary = rewards.duplicate()
@@ -781,6 +941,42 @@ func add_loot(rewards: Dictionary) -> String:
 	return ", ".join(parts)
 
 
+## Опыт до следующего очка навыка (растёт с каждым уровнем).
+func xp_to_next_level() -> int:
+	return 100 + 25 * xp_level
+
+
+## Начислить опыт. Возвращает, сколько очков навыка получено.
+func add_xp(amount: int) -> int:
+	xp += amount
+	var gained := 0
+	while xp >= xp_to_next_level():
+		xp -= xp_to_next_level()
+		xp_level += 1
+		skill_points += 1
+		gained += 1
+	return gained
+
+
+## Изучить узел древа за очки навыка. Возвращает "" или причину отказа.
+func learn_node(node_id: String, own_soul: String) -> String:
+	var reason := SkillTrees2D.learn_block_reason(node_id, learned_nodes, own_soul, relics_owned, skill_points)
+	if reason != "":
+		return reason
+	skill_points -= int(SkillTrees2D.get_tree_node(node_id).get("cost", 0))
+	learned_nodes.append(node_id)
+	return ""
+
+
+## Надеть Реликвию. Свою Душу надеть нельзя (own_soul). "" — снять.
+func equip_relic(soul_id: String, own_soul: String) -> bool:
+	if soul_id != "" and (soul_id == own_soul or not relics_owned.has(soul_id) or not ClassLoadouts2D.RELICS.has(soul_id)):
+		return false
+	equipped_relic = soul_id
+	relic_unlocked = equipped_relic != ""
+	return true
+
+
 func get_merchant_catalog() -> Array[Dictionary]:
 	return [
 		{"id": "north_candy", "name": "Северный леденец", "price": 30, "icon": "item_north_candy", "desc": "В бою: +25% урона и урона по Стойке (25с)"},
@@ -788,6 +984,12 @@ func get_merchant_catalog() -> Array[Dictionary]:
 		{"id": "antidote", "name": "Северный антидот", "price": 25, "icon": "item_antidote", "desc": "Снимает Яд и Обморожение (+иммунитет 15с)"},
 		{"id": "ration", "name": "Вяленый паёк", "price": 25, "icon": "item_ration", "desc": "Вне боя: Золотое Ядро ОК (+25% набора ОК на 150с)"},
 		{"id": "smoked_venison", "name": "Копчёная оленина", "price": 35, "icon": "meal_venison", "desc": "Вне боя: Золотое Ядро ОЗ (-15% урона, рез. мороза, перевязка ×1.35)"},
+		{"id": "throwing_knives", "name": "Метательные ножи", "price": 15, "icon": "item_throwing_knives", "desc": "Бросок 3 ножей: копят Кровотечение"},
+		{"id": "fire_flask", "name": "Огненная склянка", "price": 25, "icon": "item_fire_flask", "desc": "Бросок: сильно копит Горение"},
+		{"id": "frost_salt", "name": "Морозная соль", "price": 30, "icon": "item_frost_salt", "desc": "30с: удары копят Обморожение"},
+		{"id": "poison_oil", "name": "Ядовитое масло", "price": 30, "icon": "item_poison_oil", "desc": "30с: удары копят Яд"},
+		{"id": "smoke_bomb", "name": "Дымовая шашка", "price": 20, "icon": "item_smoke_bomb", "desc": "Скрытность, враги рядом теряют цель (3с)"},
+		{"id": "fish_stew", "name": "Рыбная похлёбка", "price": 25, "icon": "meal_stew", "desc": "Вне боя: Рывок восстанавливается на 15% быстрее (180с)"},
 	]
 
 

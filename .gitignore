@@ -6,3 +6,7 @@
 tools/_staging/
 **/__pycache__/
 *.pyc
+
+# Local backups and scratch output
+_backups/
+tools/_tmp/

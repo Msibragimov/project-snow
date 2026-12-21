@@ -5,6 +5,7 @@ extends Control
 
 signal bonfire_rest_requested
 signal bonfire_meditate_requested
+signal bonfire_learn_requested
 signal bonfire_closed
 signal merchant_buy_requested(item_id: String)
 signal merchant_closed
@@ -218,6 +219,12 @@ func _build_bonfire_menu() -> void:
 	_bonfire_meditate_btn.custom_minimum_size = Vector2(0.0, 34.0)
 	_bonfire_meditate_btn.pressed.connect(func() -> void: emit_signal("bonfire_meditate_requested"))
 	vbox.add_child(_bonfire_meditate_btn)
+
+	var btn_learn := Button.new()
+	btn_learn.text = "Изучить навык (древа Душ, за очки навыка)"
+	btn_learn.custom_minimum_size = Vector2(0.0, 34.0)
+	btn_learn.pressed.connect(func() -> void: emit_signal("bonfire_learn_requested"))
+	vbox.add_child(btn_learn)
 
 	var btn_soul := Button.new()
 	btn_soul.text = "Закалка Сосуда и Боевая Мощь (Бусины / Воспоминания — Этап 2)"

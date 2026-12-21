@@ -260,7 +260,8 @@ func _build_char_page(parent: Control) -> void:
 	_char_weapon_btn.add_theme_font_size_override("font_size", 11)
 	_char_weapon_btn.pressed.connect(func() -> void:
 		if _player_ref != null and _player_ref.current_weapon != null:
-			var next_w := "ash_greataxe" if _player_ref.current_weapon.id == "north_sword" else "north_sword"
+			var ids := _player_ref.weapon_ids
+			var next_w := ids[(ids.find(_player_ref.current_weapon.id) + 1) % ids.size()]
 			emit_signal("weapon_equip_requested", next_w)
 			_refresh_char_page()
 	)
@@ -271,6 +272,18 @@ func _build_char_page(parent: Control) -> void:
 	_skills_label.modulate = Color(0.82, 0.86, 0.92)
 	_skills_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right_vb.add_child(_skills_label)
+
+	var slot_row := HBoxContainer.new()
+	slot_row.add_theme_constant_override("separation", 8)
+	right_vb.add_child(slot_row)
+	for slot in ["q", "e"]:
+		var sb := Button.new()
+		sb.text = "Сменить навык [%s]" % slot.to_upper()
+		sb.add_theme_font_size_override("font_size", 11)
+		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var slot_id: String = slot
+		sb.pressed.connect(func() -> void: _cycle_skill_slot(slot_id))
+		slot_row.add_child(sb)
 
 	var quick_panel := PanelContainer.new()
 	quick_panel.add_theme_stylebox_override("panel", HudWidgets2D.make_dark_panel_style())
@@ -661,14 +674,30 @@ func _set_tab(tab_idx: int) -> void:
 		_refresh_bindings_table()
 
 
+## Esc → Снаряжение: надеть следующий изученный навык в слот Q (своя Душа) или E (Реликвия).
+func _cycle_skill_slot(slot: String) -> void:
+	if _player_ref == null:
+		return
+	var list: Array[Dictionary] = _player_ref.q_skills if slot == "q" else _player_ref.e_skills
+	if list.size() < 2:
+		return
+	var cur := _player_ref.get_active_q_skill() if slot == "q" else _player_ref.get_active_e_skill()
+	var idx := 0
+	for i in range(list.size()):
+		if str(list[i].get("id", "")) == str(cur.get("id", "")):
+			idx = i
+	_player_ref.equip_skill(slot, str(list[(idx + 1) % list.size()].get("id", "")))
+	_refresh_char_page()
+
+
 func _refresh_char_page() -> void:
 	if _player_ref == null or not is_instance_valid(_player_ref):
 		return
 	var c := _player_ref.cores
-	var ult := _player_ref.get_active_ultimate()
+	var ult := _player_ref.get_charged_skill()
 	if _stats_label != null:
-		var ult_status := "ГОТОВ [ПКМ+ЛКМ] (Поток +15% Стойке)" if c.is_ultimate_ready() else ("%d%%" % int(round(c.get_core_ratio("focus") * 100.0)))
-		var relic_status := "Открыта [E]" if c.relic_unlocked else "Не найдена (сундук Зоны 2)"
+		var ult_status := "ПОЛНОЕ — навык [Q] заряжен (Поток +15% Стойке)" if c.is_ultimate_ready() else ("%d%%" % int(round(c.get_core_ratio("focus") * 100.0)))
+		var relic_status := ("%s [E]" % str(ClassLoadouts2D.get_relic(c.equipped_relic).get("name", ""))) if c.relic_unlocked else ("Не надета" if not c.relics_owned.is_empty() else "Не найдена (сундук Зоны 2)")
 		var hp_gold_tag := "  [Золотое Ядро]" if c.is_hp_gold_active() else ""
 		var fo_gold_tag := "  [Золотое Ядро]" if c.is_focus_gold_active() else ""
 		var meal_line := "Нет активного баффа еды"
@@ -676,8 +705,9 @@ func _refresh_char_page() -> void:
 			var m_item := c.get_item_by_id(c.active_meal_id)
 			meal_line = "%s (осталось %.0fс)" % [str(m_item.get("name", c.active_meal_id)), c.meal_buff_timer]
 		_stats_label.text = (
-			"Главная Душа: Душа Воина\n"
-			+ "Реликвия Мага: %s\n\n" % relic_status
+			"Главная Душа: %s (%s)\n" % [str(ClassLoadouts2D.get_soul(_player_ref.get_soul_id()).get("name", "")), str(DefenseProfiles2D.get_profile(_player_ref.defense_style).get("name", ""))]
+			+ "Реликвия: %s\n" % relic_status
+			+ "Опыт: %d / %d · Очки навыка: %d (Костёр → Изучить навык)\n\n" % [c.xp, c.xp_to_next_level(), c.skill_points]
 			+ "Здоровье (ОЗ): %d / %d\n" % [int(round(c.hp)), int(round(c.max_hp))]
 			+ "Ядро ОЗ (×%.1f): %d / %d (%d%%)%s\n" % [c.hp_core_capacity_mult, int(round(c.hp_core)), int(round(c.get_core_max("hp"))), int(round(c.get_core_ratio("hp") * 100.0)), hp_gold_tag]
 			+ "Шкала ОК: %d / %d\n" % [int(round(c.focus)), int(round(c.max_focus))]
@@ -688,8 +718,7 @@ func _refresh_char_page() -> void:
 		)
 
 	if _player_ref.current_weapon != null and _char_weapon_icon != null:
-		var wid := _player_ref.current_weapon.id
-		_char_weapon_icon.region = _icon_rect("weapon_ash_greataxe" if wid == "ash_greataxe" else "weapon_north_sword")
+		_char_weapon_icon.region = _icon_rect(_player_ref.current_weapon.icon_tag)
 		_char_weapon_icon.queue_redraw()
 		_char_weapon_label.text = "%s — %s" % [_player_ref.current_weapon.display_name, _player_ref.current_weapon.passive_desc]
 
@@ -706,13 +735,14 @@ func _refresh_char_page() -> void:
 				var mark := "▶ " if str(e.get("id", "")) == str(e_act.get("id", "")) else "  • "
 				e_lines.append("%s[E] %s (%d ОК)" % [mark, str(e.get("name", "")), int(e.get("cost", 0))])
 		else:
-			e_lines.append("  • [E] Заблокировано (нужна Реликвия Мага)")
+			e_lines.append("  • [E] Нет Реликвии (надень Реликвию чужой Души)")
 		_skills_label.text = (
 			"Навыки Главной Души (Q, колесо вверх):\n"
 			+ "\n".join(q_lines)
 			+ "\n\nНавыки Реликвии (E, колесо вниз):\n"
 			+ "\n".join(e_lines)
-			+ "\n\nУльтимейт [ПКМ+ЛКМ]: %s (%s)" % [str(ult.get("name", "")), str(ult.get("subtitle", ""))]
+			+ "\n\nПассивы: %s" % (", ".join(_player_ref.get_active_passive_names()) if not _player_ref.get_active_passive_names().is_empty() else "нет (Костёр → Изучить навык)")
+			+ "\n\nУльтимейт = заряженный [Q] (при полном Ядре ОК): %s — %s" % [str(ult.get("name", "нет")), str(ult.get("desc", ""))]
 		)
 
 	for i in range(mini(_quick_slots.size(), ResourceCores2D.QUICK_SLOT_COUNT)):
@@ -808,39 +838,44 @@ func _get_inventory_entries(sub_id: String) -> Array[Dictionary]:
 					"combat_allowed": bool(it.get("combat_allowed", true)),
 				})
 		"weapon":
-			var weapon_ids: Array[String] = ["north_sword", "ash_greataxe"]
-			for wid in weapon_ids:
+			for wid in _player_ref.weapon_ids:
 				var w: WeaponDb2D.WeaponDef = WeaponDb2D.get_weapon(wid)
 				var eq: bool = (_player_ref.current_weapon != null and _player_ref.current_weapon.id == wid)
 				entries.append({
 					"id": wid,
 					"kind": "weapon",
 					"name": w.display_name + (" [В руках]" if eq else ""),
-					"icon": "weapon_ash_greataxe" if wid == "ash_greataxe" else "weapon_north_sword",
+					"icon": w.icon_tag,
 					"count": 1,
 					"equipped": eq,
 					"meta": "Пассив: %s  |  Оффхэнд: %s" % [w.passive_name, "Щит" if w.has_offhand_shield else "Двуручный хват"],
 					"desc": "%s\nКонтратаки: %s / %s." % [w.passive_desc, w.dodge_counter_name, w.parry_counter_name],
 				})
 		"key":
+			var soul_info := ClassLoadouts2D.get_soul(_player_ref.get_soul_id())
+			var q_names: Array[String] = []
+			for q in _player_ref.q_skills:
+				q_names.append(str(q.get("name", "")))
 			entries.append({
-				"id": "soul_warrior",
+				"id": "soul_" + _player_ref.get_soul_id(),
 				"kind": "key",
-				"name": "Душа Воина",
+				"name": "%s — %s" % [str(soul_info.get("name", "")), _player_ref.get_defense_style_name()],
 				"icon": "vessel_full",
 				"count": 1,
 				"meta": "Ключевой предмет — Главная Душа",
-				"desc": "Основная Душа Сосуда. Открывает навыки [Q] (Рассечение Земли, Железный Натиск) и базовый Ультимейт «Раскол Стали».",
+				"desc": "Основная Душа Сосуда. Открывает навыки [Q] (%s) и базовый Ультимейт." % ", ".join(q_names),
 			})
-			if c.relic_unlocked:
+			for rid in c.relics_owned:
+				var rel := ClassLoadouts2D.get_relic(rid)
+				var rel_names := ClassLoadouts2D.get_relic_skill_names(rid)
 				entries.append({
-					"id": "mage_relic",
+					"id": "relic_" + rid,
 					"kind": "key",
-					"name": "Реликвия Мага",
+					"name": str(rel.get("name", "")) + (" [Надета]" if rid == c.equipped_relic else ""),
 					"icon": "icon_relic",
 					"count": 1,
-					"meta": "Ключевой предмет — Реликвия Саб-класса [E]",
-					"desc": "Открывает заклинания [E] (Искра Пепла, Морозный Шип) и преобразует Ультимейт [ПКМ+ЛКМ] в стихийную связку.",
+					"meta": "Ключевой предмет — Реликвия [E]. Надеть можно только Реликвию чужой Души",
+					"desc": "Даёт базовые навыки [E]: %s." % ", ".join(rel_names),
 				})
 	return entries
 

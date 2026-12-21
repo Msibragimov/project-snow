@@ -12,7 +12,7 @@ signal hot_interrupted
 signal toast_requested(text: String, tint: Color)
 signal belt_changed
 signal skills_changed
-signal player_projectile_requested(origin: Vector2, dir: Vector2, tag: String, dmg: float, pos_dmg: float, tint: Color)
+signal player_projectile_requested(origin: Vector2, dir: Vector2, tag: String, dmg: float, pos_dmg: float, tint: Color, statuses: Array)
 
 enum State {
 	LOCOMOTION,
@@ -32,6 +32,8 @@ const MAX_FOCUS: float = 100.0
 
 const WALK_SPEED: float = 82.0
 const SPRINT_SPEED: float = 130.0
+const KNIGHT_BODY_ASSET := "hero_warrior"  # визуал PixelLab откатан 2026-12-21 (копия в _backups/)
+const LEGACY_BODY_ASSET := "hero_warrior"
 const STEALTH_SPEED: float = 48.0
 const BLOCK_SPEED: float = 44.0
 const ROLL_SPEED: float = 165.0
@@ -78,7 +80,7 @@ var _waver_chain_count: int = 0
 var _waver_chain_timer: float = 0.0
 
 # Защитный стиль (DefenseProfiles2D): заряды Рывка, перекат, окно парирования, цена блока.
-# В MVP Воин = «knight». Для плейтеста в debug-сборке стиль переключается клавишей F7.
+# Стиль меняется целиком через меню класса (C) → apply_class_style().
 @export var defense_style: String = DefenseProfiles2D.DEFAULT_STYLE
 var _defense: Dictionary = {}
 # Сила текущей контратаки (множитель урона и Стойки) по профилю защиты.
@@ -88,6 +90,8 @@ var q_skills: Array[Dictionary] = []
 var e_skills: Array[Dictionary] = []
 var q_skill_index: int = 0
 var e_skill_index: int = 0
+# Оружие текущего Стиля на клавишах 1/2 (ClassLoadouts2D).
+var weapon_ids: Array[String] = ["north_sword", "ash_greataxe"]
 
 var current_weapon: WeaponDb2D.WeaponDef
 var rig: SpriteRig2D
@@ -121,6 +125,15 @@ var _current_skill_tint: Color = Color.WHITE
 var _current_skill_vfx: String = ""
 var _current_skill_projectile: bool = false
 var _is_skill_attack: bool = false
+# Навык, которым идёт текущая атака (SkillDb2D): статусы, веер снарядов и т.п.
+var _current_skill: Dictionary = {}
+# Текущая атака — снаряд(ы) без ближнего удара (навык-снаряд или посох).
+var _projectile_attack: bool = false
+# Клятва Стража: блок без урона, ×2 Потока за парирование.
+var oath_timer: float = 0.0
+# Поза Клятвы Стража (визуал, прерывается движением/блоком). < 0 — не играет.
+var _oath_pose_t: float = -1.0
+const OATH_POSE_TIME := 1.3
 var _is_counter_attack: bool = false
 var _is_ultimate_attack: bool = false
 var _current_attack_360: bool = false
@@ -133,6 +146,7 @@ var _step_sfx_timer: float = 0.0
 var _torch_time: float = 0.0
 var _current_hyperarmor: bool = false
 var _ult_hint_cooldown: float = 0.0
+var _perfect_parry_frame: int = -1
 
 var _active_belt_item: Dictionary = {}
 var _item_cast_duration: float = 1.3
@@ -165,7 +179,7 @@ func _ready() -> void:
 		prev_rig.free()
 	rig = SpriteRig2D.new()
 	rig.name = "WarriorRig"
-	rig.setup("hero_warrior", false)
+	rig.setup(KNIGHT_BODY_ASSET, false)
 	add_child(rig)
 
 	torch_light = get_node_or_null("TorchLight") as PointLight2D
@@ -190,66 +204,130 @@ func _ready() -> void:
 		return
 
 	add_to_group("player")
+	apply_class_style(defense_style, true)
+
+
+## Навыки Q/E из изученных узлов древ (SkillTrees2D): Q — своё древо (свой Стиль),
+## E — древо надетой Реликвии (до середины). Надетый навык — cores.equipped_q / equipped_e.
+func _init_skills() -> void:
+	q_skills = SkillDb2D.get_skills(_usable_active_skill_ids(get_soul_id()))
+	e_skills = SkillDb2D.get_skills(_usable_active_skill_ids(cores.equipped_relic)) if cores.equipped_relic != "" else ([] as Array[Dictionary])
+	q_skill_index = _index_of_skill(q_skills, cores.equipped_q)
+	e_skill_index = _index_of_skill(e_skills, cores.equipped_e)
+	cores.equipped_q = str(q_skills[q_skill_index].get("id", "")) if not q_skills.is_empty() else ""
+	cores.equipped_e = str(e_skills[e_skill_index].get("id", "")) if not e_skills.is_empty() else ""
+
+
+func _usable_active_skill_ids(soul_id: String) -> Array[String]:
+	var out: Array[String] = []
+	for n in SkillTrees2D.get_nodes(soul_id):
+		if str(n.get("kind", "")) != "active" or not cores.learned_nodes.has(str(n["id"])):
+			continue
+		if SkillTrees2D.is_node_usable(n, soul_id, get_soul_id(), defense_style, cores.equipped_relic):
+			out.append(str(n.get("skill", "")))
+	return out
+
+
+func _index_of_skill(list: Array[Dictionary], skill_id: String) -> int:
+	for i in range(list.size()):
+		if str(list[i].get("id", "")) == skill_id:
+			return i
+	return 0
+
+
+## Пассив изучен и работает (своё древо своего Стиля или надетая Реликвия).
+func has_passive(passive_id: String) -> bool:
+	for soul_id in [get_soul_id(), cores.equipped_relic]:
+		if soul_id == "":
+			continue
+		for n in SkillTrees2D.get_nodes(soul_id):
+			if str(n.get("passive", "")) == passive_id and cores.learned_nodes.has(str(n["id"])):
+				if SkillTrees2D.is_node_usable(n, soul_id, get_soul_id(), defense_style, cores.equipped_relic):
+					return true
+	return false
+
+
+## Надеть навык в слот Q или E (Esc → Снаряжение).
+func equip_skill(slot: String, skill_id: String) -> void:
+	if slot == "q":
+		cores.equipped_q = skill_id
+	else:
+		cores.equipped_e = skill_id
+	_init_skills()
+	emit_signal("skills_changed")
+
+
+## Костёр → Изучить навык.
+func learn_skill_node(node_id: String) -> String:
+	var reason := cores.learn_node(node_id, get_soul_id())
+	if reason == "":
+		_init_skills()
+		emit_signal("skills_changed")
+	return reason
+
+
+func get_soul_id() -> String:
+	return ClassLoadouts2D.get_style_soul(defense_style)
+
+
+## Надеть Реликвию чужой Души (E). Если своя Душа — отказ.
+func equip_relic(soul_id: String) -> bool:
+	if not cores.equip_relic(soul_id, get_soul_id()):
+		return false
+	_init_skills_keep_q()
+	emit_signal("skills_changed")
+	return true
+
+
+## После лута: если Реликвия не надета, надеть найденную (чужой Души).
+func on_loot_gained() -> void:
+	if cores.equipped_relic == "" and not cores.relics_owned.is_empty():
+		_validate_relic()
+		_init_skills_keep_q()
+		emit_signal("skills_changed")
+
+
+func _init_skills_keep_q() -> void:
+	# Надетый Q хранится в cores.equipped_q, поэтому достаточно пересобрать списки.
 	_init_skills()
 
 
-func _init_skills() -> void:
-	q_skills = [
-		{
-			"id": "earth_cleave",
-			"name": "Рассечение Земли",
-			"icon": "skill_earth",
-			"vfx": "skill_earth",
-			"cost": 22.0,
-			"tint": Color(1.0, 0.78, 0.32, 1.0),
-			"atk": CombatTypes.AttackData.new("earth_cleave", 42.0, 44.0, 0.095, 84.0, true, false, false, false, 0.24, 0.16, 0.30, 84.0),
-			"stun": 65.0,
-			"reach": 60.0,
-			"hyperarmor": true,
-			"projectile": false,
-		},
-		{
-			"id": "iron_rush",
-			"name": "Железный Натиск",
-			"icon": "skill_rush",
-			"vfx": "slash_sword",
-			"cost": 18.0,
-			"tint": Color(0.84, 0.90, 1.0, 1.0),
-			"atk": CombatTypes.AttackData.new("iron_rush", 28.0, 28.0, 0.075, 76.0, true, false, false, false, 0.14, 0.18, 0.24, 155.0),
-			"stun": 28.0,
-			"reach": 54.0,
-			"hyperarmor": true,
-			"projectile": false,
-		},
-	]
-	e_skills = [
-		{
-			"id": "ash_spark",
-			"name": "Искра Пепла",
-			"icon": "skill_ember",
-			"vfx": "skill_ember",
-			"cost": 16.0,
-			"tint": Color(1.0, 0.50, 0.20, 1.0),
-			"atk": CombatTypes.AttackData.new("ash_spark", 32.0, 18.0, 0.060, 44.0, false, false, false, false, 0.18, 0.16, 0.24, 24.0),
-			"stun": 10.0,
-			"reach": 88.0,
-			"hyperarmor": false,
-			"projectile": true,
-		},
-		{
-			"id": "frost_spike",
-			"name": "Морозный Шип",
-			"icon": "skill_frost",
-			"vfx": "skill_frost",
-			"cost": 20.0,
-			"tint": Color(0.55, 0.88, 1.0, 1.0),
-			"atk": CombatTypes.AttackData.new("frost_spike", 28.0, 22.0, 0.065, 48.0, true, false, false, false, 0.22, 0.16, 0.28, 18.0),
-			"stun": 18.0,
-			"reach": 84.0,
-			"hyperarmor": false,
-			"projectile": true,
-		},
-	]
+## Названия изученных и работающих пассивов (для Esc → Снаряжение).
+func get_active_passive_names() -> Array[String]:
+	var out: Array[String] = []
+	for soul_id in [get_soul_id(), cores.equipped_relic]:
+		if soul_id == "":
+			continue
+		for n in SkillTrees2D.get_nodes(soul_id):
+			if str(n.get("kind", "")) == "passive" and cores.learned_nodes.has(str(n["id"])):
+				if SkillTrees2D.is_node_usable(n, soul_id, get_soul_id(), defense_style, cores.equipped_relic):
+					out.append(str(n.get("name", "")))
+	return out
+
+
+## Реликвия своей Души не работает: снять её, если сменили Стиль на эту Душу,
+## и надеть любую другую найденную.
+func _validate_relic() -> void:
+	if cores.equipped_relic != "" and cores.equipped_relic != get_soul_id():
+		return
+	var fallback := ""
+	for r in cores.relics_owned:
+		if r != get_soul_id():
+			fallback = r
+			break
+	cores.equip_relic(fallback, get_soul_id())
+
+
+## Меню класса (C): сменить Стиль целиком — защита, оружие 1/2, навыки Q, цвет героя.
+func apply_class_style(style_id: String, silent: bool = false) -> void:
+	set_defense_style(style_id)
+	weapon_ids = ClassLoadouts2D.get_weapon_ids(defense_style)
+	_validate_relic()
+	_init_skills()
+	if rig != null:
+		rig.set_class_tint(ClassLoadouts2D.get_style(defense_style).get("hero_tint", Color.WHITE))
+	equip_weapon(weapon_ids[0], silent)
+	emit_signal("skills_changed")
 
 
 func get_active_q_skill() -> Dictionary:
@@ -266,46 +344,22 @@ func get_active_e_skill() -> Dictionary:
 	return e_skills[e_skill_index]
 
 
-func get_active_ultimate() -> Dictionary:
-	if not cores.relic_unlocked:
-		return {
-			"id": "ult_steel_sunder",
-			"name": "Раскол Стали",
-			"subtitle": "Душа Воина",
-			"vfx": "skill_earth",
-			"tint": Color(1.0, 0.86, 0.42, 1.0),
-			"atk": CombatTypes.AttackData.new("ult_steel_sunder", 54.0, 52.0, 0.12, 105.0, true, false, false, false, 0.18, 0.20, 0.28, 170.0),
-			"reach": 82.0,
-			"stun": 80.0,
-			"aoe_360": true,
-			"pattern": "steel_wave",
-		}
-	var e_sk := get_active_e_skill()
-	if str(e_sk.get("id", "")) == "frost_spike":
-		return {
-			"id": "ult_frost_verdict",
-			"name": "Ледяной Приговор",
-			"subtitle": "Воин × Чародей",
-			"vfx": "skill_frost",
-			"tint": Color(0.46, 0.88, 1.0, 1.0),
-			"atk": CombatTypes.AttackData.new("ult_frost_verdict", 46.0, 56.0, 0.12, 92.0, true, false, false, false, 0.16, 0.20, 0.26, 188.0),
-			"reach": 84.0,
-			"stun": 90.0,
-			"aoe_360": true,
-			"pattern": "frost_ring",
-		}
-	return {
-		"id": "ult_cinder_rift",
-		"name": "Разлом Горнила",
-		"subtitle": "Воин × Пиромант",
-		"vfx": "skill_ember",
-		"tint": Color(1.0, 0.48, 0.16, 1.0),
-		"atk": CombatTypes.AttackData.new("ult_cinder_rift", 48.0, 48.0, 0.12, 96.0, true, false, false, false, 0.18, 0.20, 0.28, 150.0),
-		"reach": 76.0,
-		"stun": 65.0,
-		"aoe_360": true,
-		"pattern": "ember_fan",
-	}
+# Ультимейт = заряженная форма навыка Души (Q). Когда Ядро ОК полное, Q бьёт вдвое
+# сильнее и ярче (SkillDb2D.CHARGED) и тратит Ядро вместо ОК. Навыки Реликвии (E) не заряжаются.
+## Идеальное парирование было в этом кадре (Отражение снарядов работает у всех Стилей Мага).
+func just_perfect_parried() -> bool:
+	return _perfect_parry_frame == Engine.get_physics_frames()
+
+
+func get_charged_skill() -> Dictionary:
+	var q := get_active_q_skill()
+	if q.is_empty() or not SkillDb2D.has_charged(str(q.get("id", ""))):
+		return {}
+	return SkillDb2D.get_charged(str(q.get("id", "")))
+
+
+func is_charged_ready() -> bool:
+	return cores.is_ultimate_ready() and not get_charged_skill().is_empty() and not soul_in_shadow
 
 
 func is_counter_ready() -> bool:
@@ -350,6 +404,11 @@ func equip_weapon(weapon_id: String, silent: bool = false) -> void:
 	_combo_reset_timer = 0.0
 	empowered_strike = false
 	if rig != null:
+		# Рыцарь PixelLab нарисован с Северным Мечом в руках; остальное оружие — на старом риге.
+		var body := KNIGHT_BODY_ASSET if weapon_id == "north_sword" else LEGACY_BODY_ASSET
+		if rig.body_asset != body:
+			rig.setup(body, false)
+			rig.set_class_tint(rig.class_tint)
 		rig.equip_weapon(current_weapon.sprite_tag, current_weapon.offhand_tag)
 		rig.set_empowered_glow(false)
 	if not silent and sfx != null:
@@ -368,9 +427,10 @@ func get_defense_style_name() -> String:
 
 
 func _cycle_weapon(dir: int) -> void:
-	var next_id := "ash_greataxe" if current_weapon != null and current_weapon.id == "north_sword" else "north_sword"
-	if dir != 0:
-		equip_weapon(next_id)
+	if dir == 0 or weapon_ids.size() < 2:
+		return
+	var i := weapon_ids.find(current_weapon.id if current_weapon != null else "")
+	equip_weapon(weapon_ids[posmod(i + dir, weapon_ids.size())])
 
 
 func reset_vessel(spawn_pos: Vector2) -> void:
@@ -378,6 +438,7 @@ func reset_vessel(spawn_pos: Vector2) -> void:
 	reset_physics_interpolation()
 	velocity = Vector2.ZERO
 	cores.reset_fresh()
+	oath_timer = 0.0
 	is_stealth = false
 	is_blocking = false
 	empowered_strike = false
@@ -427,6 +488,7 @@ func respawn_at_bonfire(spawn_pos: Vector2) -> void:
 	reset_physics_interpolation()
 	velocity = Vector2.ZERO
 	cores.on_death_reset_cores()
+	oath_timer = 0.0
 	is_stealth = false
 	is_blocking = false
 	is_resting = false
@@ -512,11 +574,13 @@ func handle_mouse_wheel(button_index: int, shift_down: bool) -> void:
 		return
 	if button_index == MOUSE_BUTTON_WHEEL_UP and not q_skills.is_empty():
 		q_skill_index = (q_skill_index + 1) % q_skills.size()
+		cores.equipped_q = str(q_skills[q_skill_index].get("id", ""))
 		if sfx:
 			sfx.play("ui_click", 0.05, -8.0)
 		emit_signal("skills_changed")
 	elif button_index == MOUSE_BUTTON_WHEEL_DOWN and not e_skills.is_empty():
 		e_skill_index = (e_skill_index + 1) % e_skills.size()
+		cores.equipped_e = str(e_skills[e_skill_index].get("id", ""))
 		if sfx:
 			sfx.play("ui_click", 0.05, -8.0)
 		emit_signal("skills_changed")
@@ -563,8 +627,8 @@ func _physics_process(delta: float) -> void:
 	_handle_core_tick_events(core_tick.get("events", []))
 
 	if rig != null:
-		var ult_info := get_active_ultimate()
-		rig.set_ultimate_ready_aura(cores.is_ultimate_ready(), ult_info.get("tint", Color(1.0, 0.86, 0.42)))
+		var ch_info := get_charged_skill()
+		rig.set_ultimate_ready_aura(cores.is_ultimate_ready(), ch_info.get("tint", Color(1.0, 0.86, 0.42)))
 		rig.set_counter_window_glow(_counter_window_timer > 0.0)
 
 	var move_input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
@@ -621,6 +685,8 @@ func _update_timers(delta: float) -> void:
 		_block_counter_timer = maxf(0.0, _block_counter_timer - delta)
 	if _iframe_timer > 0.0:
 		_iframe_timer = maxf(0.0, _iframe_timer - delta)
+	if oath_timer > 0.0:
+		oath_timer = maxf(0.0, oath_timer - delta)
 	if _ult_hint_cooldown > 0.0:
 		_ult_hint_cooldown = maxf(0.0, _ult_hint_cooldown - delta)
 	if _waver_chain_timer > 0.0:
@@ -666,8 +732,6 @@ func _consume_buffered_action(move_input: Vector2) -> bool:
 			return _try_start_skill(get_active_q_skill(), false)
 		"skill_e":
 			return _try_start_skill(get_active_e_skill(), true)
-		"ultimate":
-			return _try_start_ultimate()
 		"counter":
 			if _counter_window_timer > 0.0:
 				_start_counter_attack()
@@ -807,11 +871,11 @@ func _handle_lock_on_input(_delta: float) -> void:
 
 func _poll_belt_and_weapon_hotkeys() -> void:
 	if Input.is_action_just_pressed("weapon_1"):
-		if _state == State.LOCOMOTION:
-			equip_weapon("north_sword")
+		if _state == State.LOCOMOTION and weapon_ids.size() >= 1:
+			equip_weapon(weapon_ids[0])
 	elif Input.is_action_just_pressed("weapon_2"):
-		if _state == State.LOCOMOTION:
-			equip_weapon("ash_greataxe")
+		if _state == State.LOCOMOTION and weapon_ids.size() >= 2:
+			equip_weapon(weapon_ids[1])
 	elif Input.is_action_just_pressed("belt_prev"):
 		cores.cycle_belt(-1)
 		if sfx:
@@ -902,6 +966,9 @@ func _register_waver_parry(attacker: Node2D) -> void:
 
 func on_enemy_vanquished(was_execution: bool) -> void:
 	var gained := cores.absorb_enemy_essence(was_execution)
+	var points := cores.add_xp(40 if was_execution else 25)
+	if points > 0:
+		emit_signal("toast_requested", "✦ Новый уровень: +%d очко навыка (Костёр → Изучить навык)" % points, Color(0.96, 0.84, 0.44))
 	if rig != null:
 		rig.spawn_hit_burst(Color(0.92, 0.24, 0.28), 12 if was_execution else 6)
 	if was_execution and gained > 0.5:
@@ -911,14 +978,14 @@ func on_enemy_vanquished(was_execution: bool) -> void:
 func _award_combat_focus(amount: float) -> void:
 	var res := cores.gain_focus_combat(amount)
 	if bool(res.get("core_filled_now", false)):
-		var ult := get_active_ultimate()
+		var ult := get_charged_skill()
 		var tint: Color = ult.get("tint", Color(1.0, 0.86, 0.42))
 		if rig != null:
 			rig.spawn_shockwave_ring(tint, 48.0, 0.34)
 			rig.spawn_hit_burst(tint, 14)
 		if sfx != null:
 			sfx.play("focus_ready", 0.03, -1.0)
-		emit_signal("toast_requested", "✦ ЯДРО ОК 100%% — %s ГОТОВ [ПКМ + ЛКМ]" % str(ult.get("name", "Ультимейт")), tint)
+		emit_signal("toast_requested", "✦ ЯДРО ОК 100%% — навык [Q] заряжен: %s" % str(ult.get("name", "нет навыка Души")), tint)
 
 
 func _handle_core_tick_events(events: Array) -> void:
@@ -1006,6 +1073,11 @@ func _process_locomotion(delta: float, move_input: Vector2) -> void:
 		if is_blocking:
 			is_stealth = false
 
+		if Input.is_action_just_pressed("dodge") and _try_kick_off():
+			return
+		if Input.is_action_just_pressed("dodge") and is_blocking and has_passive("shove") and cores.can_dodge():
+			_do_shove()
+			return
 		if Input.is_action_just_pressed("dodge") and cores.can_dodge():
 			_start_roll(move_input)
 			return
@@ -1024,28 +1096,17 @@ func _process_locomotion(delta: float, move_input: Vector2) -> void:
 
 		if Input.is_action_just_pressed("attack_primary"):
 			is_stealth = false
-			# Sekiro Combat Art / Ultimate input: Hold RMB + Press LMB when Focus Core is 100%
-			if Input.is_action_pressed("block_parry") and cores.is_ultimate_ready():
-				if _try_start_ultimate():
-					return
 			if _try_context_finisher():
 				return
 			# Counter-Attack window (Perfect Dodge or Perfect Parry -> LMB)
 			if _counter_window_timer > 0.0:
 				_start_counter_attack()
 				return
-			# Holding RMB when Ultimate is not ready: allow Guard Counter only right after blocking a hit
+			# С зажатым блоком ЛКМ — только контрудар сразу после принятого в блок удара.
 			if Input.is_action_pressed("block_parry"):
 				if _block_counter_timer > 0.0:
 					_block_counter_timer = 0.0
 					_start_attack(current_weapon.guard_counter, 0.0, false)
-					return
-				if _ult_hint_cooldown <= 0.0:
-					_ult_hint_cooldown = 1.2
-					var pct := int(round(cores.get_core_ratio("focus") * 100.0))
-					emit_signal("toast_requested", "Ультимейт [ПКМ+ЛКМ]: Ядро ОК %d%% / 100%%" % pct, Color(0.56, 0.84, 0.98))
-					if sfx:
-						sfx.play("ui_click", 0.04, -6.0)
 				return
 			if _block_counter_timer > 0.0:
 				_block_counter_timer = 0.0
@@ -1084,10 +1145,21 @@ func _process_locomotion(delta: float, move_input: Vector2) -> void:
 	elif is_blocking:
 		_facing = _get_aim_direction()
 
+	if _oath_pose_t >= 0.0 and (is_blocking or move_input.length_squared() > 0.01):
+		_oath_pose_t = -1.0
 	if is_blocking:
 		rig.set_pose("block", _facing, 0.0, 0.0, delta)
+	elif _oath_pose_t >= 0.0:
+		_oath_pose_t += delta
+		if _oath_pose_t >= OATH_POSE_TIME:
+			_oath_pose_t = -1.0
+			rig.set_pose("idle", _facing, -1.0, 0.0, delta)
+		else:
+			rig.set_pose("oath", _facing, _oath_pose_t / OATH_POSE_TIME, 0.0, delta)
 	elif move_input.length_squared() > 0.01:
-		rig.set_pose("walk", _facing, -1.0, 0.0, delta)
+		var sprinting := Input.is_action_pressed("sprint") and not is_blocking and not is_stealth
+		var move_pose := "run" if sprinting and rig.has_pose("run", _facing) else "walk"
+		rig.set_pose(move_pose, _facing, -1.0, 0.0, delta)
 		if not is_stealth:
 			_step_sfx_timer -= delta
 			if _step_sfx_timer <= 0.0:
@@ -1142,39 +1214,95 @@ func _start_counter_attack() -> void:
 	emit_signal("toast_requested", "✦ КОНТРАТАКА: %s" % counter_name, current_weapon.counter_tint)
 
 
-func _try_start_ultimate() -> bool:
-	if not cores.consume_ultimate_core():
+## Сброс флагов текущего удара (Перехват обрывает удар).
+func _end_attack_flags() -> void:
+	_current_hyperarmor = false
+	_is_skill_attack = false
+	_is_counter_attack = false
+	_is_ultimate_attack = false
+	_current_attack_360 = false
+	_current_ult_pattern = ""
+	_current_lunge_override = -1.0
+
+
+## Пассив-механика сбивает врага: Стойка + шатание (EnemyBase2D.apply_passive_stagger).
+func _passive_stagger(enemy: Node2D, posture_add: float, dur: float) -> void:
+	if enemy == null or not is_instance_valid(enemy) or bool(enemy.call("is_dead")):
+		return
+	if enemy.has_method("apply_passive_stagger"):
+		enemy.call("apply_passive_stagger", posture_add, dur, global_position)
+
+
+## Отскок (Убийца): после идеального уворота Рывок ещё раз — оттолкнуться от врага ногой.
+func _try_kick_off() -> bool:
+	if not has_passive("kick_off") or _counter_window_timer <= 0.0 or _counter_kind != "dodge":
 		return false
-	var ult := get_active_ultimate()
-	var atk: CombatTypes.AttackData = ult["atk"]
-	is_stealth = false
-	is_blocking = false
+	var target := _counter_target
+	if target == null or not is_instance_valid(target) or bool(target.call("is_dead")):
+		return false
+	_passive_stagger(target, 30.0, 0.7)
 	_counter_window_timer = 0.0
 	_counter_kind = ""
 	_counter_target = null
-	_block_counter_timer = 0.0
-	_is_skill_attack = false
-	_is_counter_attack = false
-	_is_ultimate_attack = true
-	_current_skill_reach = float(ult.get("reach", 80.0))
-	_current_skill_stun = float(ult.get("stun", 75.0))
-	_current_skill_tint = ult.get("tint", Color(1.0, 0.86, 0.42))
-	_current_skill_vfx = str(ult.get("vfx", "skill_earth"))
-	_current_skill_projectile = false
-	_current_attack_360 = bool(ult.get("aoe_360", true))
-	_current_ult_pattern = str(ult.get("pattern", "steel_wave"))
-	_current_lunge_override = -1.0
-	_iframe_timer = maxf(_iframe_timer, 0.24)
-
-	_start_attack(atk, 0.0, true, true)
+	var away := IsoMath.iso_dir_normalized(global_position - target.global_position)
+	_roll_dir = away
+	_facing = -away
+	_perfect_dodge_triggered_this_roll = true
+	_iframe_timer = maxf(_iframe_timer, 0.3)
+	_state = State.ROLL
+	_state_timer = float(_defense.get("roll_time", 0.30))
 	if rig != null:
-		rig.spawn_shockwave_ring(_current_skill_tint, 52.0, 0.30)
-		rig.spawn_hit_burst(_current_skill_tint, 14)
+		rig.spawn_shockwave_ring(Color(0.82, 0.74, 1.0), 30.0, 0.22)
 	if sfx != null:
-		sfx.play("ultimate_cast", 0.03, 0.0)
-	emit_signal("hit_stop_requested", 0.075, 3.6)
-	emit_signal("toast_requested", "✦ УЛЬТИМЕЙТ: %s (%s)" % [str(ult.get("name", "")), str(ult.get("subtitle", ""))], _current_skill_tint)
+		sfx.play("block_thud", 0.05, -2.0)
+	emit_signal("toast_requested", "Отскок!", Color(0.82, 0.74, 1.0))
+	emit_signal("combat_activity")
 	return true
+
+
+## Толчок Плечом (Воин): Рывок с зажатым блоком — враги перед тобой отлетают и сбивают замах.
+func _do_shove() -> void:
+	if not cores.try_spend_dodge_charge():
+		return
+	var fwd_w := Vector2(_facing.x, _facing.y * 2.0).normalized()
+	var hit_any := false
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if not (e is Node2D) or not is_instance_valid(e) or bool(e.call("is_dead")):
+			continue
+		var enemy := e as Node2D
+		var dist := IsoMath.iso_distance(global_position, enemy.global_position)
+		if dist > 56.0:
+			continue
+		var to_e := Vector2(enemy.global_position.x - global_position.x, (enemy.global_position.y - global_position.y) * 2.0).normalized()
+		if dist < 16.0 or fwd_w.dot(to_e) >= 0.2:
+			_passive_stagger(enemy, 22.0, 0.55)
+			hit_any = true
+	if rig != null:
+		rig.spawn_shockwave_ring(Color(0.94, 0.88, 0.70), 34.0, 0.22)
+		if hit_any:
+			rig.spawn_guard_sparks()
+	if sfx != null:
+		sfx.play("block_thud", 0.05, 0.0)
+	lock_combat_input(0.2)
+	emit_signal("combat_activity")
+
+
+## Детонация (Пиромант): взрыв убитого горящего врага поджигает соседей.
+func _detonate_at(dead_enemy: Node2D) -> void:
+	var col := Color(1.0, 0.52, 0.18)
+	if rig != null:
+		rig.spawn_hit_burst(col, 18)
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e == dead_enemy or not (e is Node2D) or not is_instance_valid(e) or bool(e.call("is_dead")):
+			continue
+		var enemy := e as Node2D
+		if IsoMath.iso_distance(dead_enemy.global_position, enemy.global_position) <= 80.0:
+			if enemy.has_method("add_status_buildup"):
+				enemy.call("add_status_buildup", "burn", 60.0)
+			_passive_stagger(enemy, 18.0, 0.4)
+	if sfx != null:
+		sfx.play("riposte_boom", 0.05, -2.0)
+	emit_signal("toast_requested", "Детонация!", col)
 
 
 func _try_start_belt_item() -> bool:
@@ -1246,6 +1374,7 @@ func _process_using_item(delta: float, move_input: Vector2) -> void:
 			var tint: Color = _active_belt_item.get("tint", Color.WHITE)
 			rig.spawn_hit_burst(tint, 8)
 			emit_signal("belt_changed")
+			_apply_item_world_effect(item_id)
 			var msg := str(res.get("msg", ""))
 			if msg != "":
 				emit_signal("toast_requested", msg, tint)
@@ -1257,7 +1386,10 @@ func _process_using_item(delta: float, move_input: Vector2) -> void:
 
 func _try_start_skill(skill: Dictionary, is_relic: bool = false) -> bool:
 	if is_relic and not cores.relic_unlocked:
-		emit_signal("toast_requested", "Реликвия Мага не найдена (сундук в руинах Зоны 2)", Color(0.56, 0.84, 0.98))
+		var msg := "Реликвия не надета: найди Реликвию чужой Души (Мага — в сундуке Зоны 2)"
+		if not cores.relics_owned.is_empty():
+			msg = "Реликвия не надета (свою Душу надеть нельзя)"
+		emit_signal("toast_requested", msg, Color(0.56, 0.84, 0.98))
 		if sfx:
 			sfx.play("ui_click", 0.04, -6.0)
 		return false
@@ -1268,14 +1400,52 @@ func _try_start_skill(skill: Dictionary, is_relic: bool = false) -> bool:
 		if sfx:
 			sfx.play("ui_click", 0.04, -6.0)
 		return false
+	# Полное Ядро ОК: навык Души бьёт в заряженной форме (= Ультимейт).
+	var charged := not is_relic and is_charged_ready()
+	if charged:
+		skill = get_charged_skill()
+	var hp_cost := float(skill.get("hp_cost", 0.0))
+	if hp_cost > 0.0 and cores.hp <= hp_cost + 1.0:
+		emit_signal("toast_requested", "Слишком мало ОЗ для навыка (%d)" % int(hp_cost), Color(0.96, 0.40, 0.36))
+		if sfx:
+			sfx.play("ui_click", 0.04, -6.0)
+		return false
+	var step_target: Node2D = null
+	if bool(skill.get("teleport_behind", false)):
+		step_target = lock_on_target if (lock_on_target != null and is_instance_valid(lock_on_target) and not bool(lock_on_target.call("is_dead"))) else _find_nearest_living_enemy(140.0)
+		if step_target == null or IsoMath.iso_distance(global_position, step_target.global_position) > 140.0:
+			emit_signal("toast_requested", "Теневой Шаг: нет цели рядом", Color(0.70, 0.62, 1.0))
+			if sfx:
+				sfx.play("ui_click", 0.04, -6.0)
+			return false
 	var cost := float(skill.get("cost", 18.0))
-	if not cores.spend_focus(cost):
+	if charged:
+		if not cores.consume_ultimate_core():
+			return false
+		if sfx != null:
+			sfx.play("ultimate_cast", 0.03, 0.0)
+		emit_signal("toast_requested", "✦ ЗАРЯЖЕННЫЙ НАВЫК: %s" % str(skill.get("name", "")), skill.get("tint", Color.WHITE))
+	elif not cores.spend_focus(cost):
 		emit_signal("toast_requested", "Недостаточно ОК (%d)" % int(cost), Color(0.45, 0.78, 0.98))
 		if sfx:
 			sfx.play("ui_click", 0.04, -6.0)
 		return false
+	if hp_cost > 0.0:
+		cores.hp = maxf(1.0, cores.hp - hp_cost)
+
+	if str(skill.get("type", "attack")) == "buff":
+		_apply_buff_skill(skill)
+		return true
 
 	var atk: CombatTypes.AttackData = skill["atk"]
+	if step_target != null:
+		var ef: Variant = step_target.get("_facing")
+		var back_dir: Vector2 = (ef as Vector2).normalized() if ef is Vector2 else IsoMath.iso_dir_normalized(step_target.global_position - global_position)
+		if rig != null:
+			rig.spawn_hit_burst(skill.get("tint", Color.WHITE), 10)
+		global_position = step_target.global_position - back_dir * 16.0
+		reset_physics_interpolation()
+		_facing = IsoMath.iso_dir_normalized(step_target.global_position - global_position)
 	is_stealth = false
 	_is_skill_attack = true
 	_is_counter_attack = false
@@ -1288,10 +1458,123 @@ func _try_start_skill(skill: Dictionary, is_relic: bool = false) -> bool:
 	_current_skill_tint = skill.get("tint", Color.WHITE)
 	_current_skill_vfx = str(skill.get("vfx", "slash_sword"))
 	_current_skill_projectile = bool(skill.get("projectile", false))
+	_current_attack_360 = bool(skill.get("aoe_360", false))
+	_current_skill = skill
 	_start_attack(atk, 0.0, bool(skill.get("hyperarmor", false)), true)
+	if float(skill.get("iframes", 0.0)) > 0.0:
+		_iframe_timer = maxf(_iframe_timer, float(skill.get("iframes", 0.0)))
 	if is_relic and _current_skill_projectile and habit_memory != null and in_combat:
 		habit_memory.record_ranged_cast()
 	return true
+
+
+## Статусы, которые накладывает текущий удар: [[id, amount], ...].
+func _get_hit_statuses() -> Array:
+	var out: Array = []
+	if _is_skill_attack or _is_ultimate_attack:
+		var st: Array = _current_skill.get("status", [])
+		if st.size() >= 2:
+			out.append([str(st[0]), float(st[1])])
+		for extra in _current_skill.get("statuses", []):
+			out.append([str(extra[0]), float(extra[1])])
+		return _apply_status_passives(out)
+	if current_weapon != null and current_weapon.status_id != "" and _current_attack != null:
+		var amt := current_weapon.status_heavy if (_current_attack.is_heavy or _is_counter_attack) else current_weapon.status_light
+		if amt > 0.0:
+			out.append([current_weapon.status_id, amt])
+	if cores.frost_salt_timer > 0.0:
+		out.append(["frost", 20.0])
+	if cores.poison_oil_timer > 0.0:
+		out.append(["poison", 20.0])
+	return _apply_status_passives(out)
+
+
+func _apply_status_passives(list: Array) -> Array:
+	return list
+
+
+## Множитель урона оружия (Тесаки: чем меньше ОЗ, тем больше урон).
+func _weapon_damage_mult() -> float:
+	if current_weapon == null or current_weapon.low_hp_damage_bonus <= 0.0:
+		return 1.0
+	var lost := 1.0 - clampf(cores.hp / maxf(cores.max_hp, 1.0), 0.0, 1.0)
+	return 1.0 + current_weapon.low_hp_damage_bonus * lost
+
+
+## Снаряды текущей атаки: навык-снаряд (в т.ч. веер) или посох.
+func _emit_attack_projectiles() -> void:
+	_facing = _get_aim_direction(195.0)
+	var mult := cores.get_candy_damage_mult()
+	var tag := current_weapon.projectile_tag
+	var tint := current_weapon.projectile_tint
+	var spread: Array = [0.0]
+	if _is_skill_attack:
+		tag = _current_skill_vfx if _current_skill_vfx != "" else current_weapon.slash_tag
+		tint = _current_skill_tint
+		spread = _current_skill.get("spread", [0.0])
+	else:
+		mult *= _weapon_damage_mult()
+		if cores.oil_buff_timer > 0.0:
+			mult *= 1.20
+	var statuses := _get_hit_statuses()
+	var base_ang := atan2(_facing.y, _facing.x)
+	for deg in spread:
+		var a := base_ang + deg_to_rad(float(deg))
+		var d := Vector2(cos(a), sin(a)).normalized()
+		emit_signal("player_projectile_requested", global_position + d * 8.0, d, tag, _current_attack.damage * mult, _current_attack.posture_damage * mult, tint, statuses)
+
+
+## Навыки без удара: Клятва Стража, Дымовая Завеса.
+func _apply_buff_skill(skill: Dictionary) -> void:
+	var tint: Color = skill.get("tint", Color.WHITE)
+	if skill.has("oath"):
+		oath_timer = float(skill.get("oath", 6.0))
+		if rig != null and rig.has_pose("oath", _facing):
+			_oath_pose_t = 0.0
+		if rig != null:
+			rig.spawn_shockwave_ring(tint, 40.0, 0.36)
+			rig.spawn_hit_burst(tint, 14)
+		if sfx:
+			sfx.play("focus_ready", 0.04, -3.0)
+	if skill.has("smoke"):
+		_apply_smoke(float(skill.get("smoke", 2.5)), float(skill.get("smoke_radius", 110.0)))
+	if bool(skill.get("shockwave", false)):
+		for e in get_tree().get_nodes_in_group("enemy"):
+			if e is Node2D and is_instance_valid(e) and not bool(e.call("is_dead")) and IsoMath.iso_distance(global_position, (e as Node2D).global_position) <= 90.0:
+				_passive_stagger(e as Node2D, 30.0, 0.6)
+	emit_signal("toast_requested", str(skill.get("name", "")), tint)
+	emit_signal("combat_activity")
+	lock_combat_input(0.15)
+
+
+## Дым: скрытность, враги рядом теряют цель (и снова открыты для удара в спину).
+func _apply_smoke(duration: float, radius: float = 110.0) -> void:
+	is_stealth = true
+	var col := Color(0.66, 0.66, 0.74, 1.0)
+	if rig != null:
+		rig.spawn_shockwave_ring(col, radius * 0.7, 0.5)
+		rig.spawn_hit_burst(col, 20)
+	if sfx:
+		sfx.play("sword_swing", 0.10, -6.0)
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e is Node2D and is_instance_valid(e) and e.has_method("apply_smoke_blind"):
+			if IsoMath.iso_distance(global_position, (e as Node2D).global_position) <= radius:
+				e.call("apply_smoke_blind", duration)
+
+
+## Предметы, которые действуют в мире (броски, дым). Баффы живут в ResourceCores2D.
+func _apply_item_world_effect(item_id: String) -> void:
+	var aim := _get_aim_direction(195.0)
+	match item_id:
+		"throwing_knives":
+			for deg in [-8.0, 0.0, 8.0]:
+				var a := atan2(aim.y, aim.x) + deg_to_rad(deg)
+				var d := Vector2(cos(a), sin(a))
+				emit_signal("player_projectile_requested", global_position + d * 8.0, d, "crossbow_bolt", 10.0, 6.0, Color(0.90, 0.90, 0.96, 1.0), [["bleed", 22.0]])
+		"fire_flask":
+			emit_signal("player_projectile_requested", global_position + aim * 8.0, aim, "skill_ember", 16.0, 10.0, Color(1.0, 0.46, 0.14, 1.0), [["burn", 70.0]])
+		"smoke_bomb":
+			_apply_smoke(3.0, 120.0)
 
 
 func _process_roll(delta: float, move_input: Vector2) -> void:
@@ -1310,12 +1593,17 @@ func _process_roll(delta: float, move_input: Vector2) -> void:
 	if _counter_window_timer > 0.0 and Input.is_action_just_pressed("attack_primary"):
 		_start_counter_attack()
 		return
+	if Input.is_action_just_pressed("dodge") and _try_kick_off():
+		return
+	# Выпад из Переката (Самурай): ЛКМ во время переката — сразу выпад.
+	if has_passive("roll_slash") and Input.is_action_just_pressed("attack_primary") and current_weapon != null:
+		_iframe_timer = maxf(_iframe_timer, 0.08)
+		_start_attack(current_weapon.dash_attack, 0.0, false)
+		return
 
 	if _state_timer <= 0.14:
 		if Input.is_action_just_pressed("attack_primary"):
-			if Input.is_action_pressed("block_parry") and cores.is_ultimate_ready():
-				_set_buffer("ultimate")
-			elif _counter_window_timer > 0.0:
+			if _counter_window_timer > 0.0:
 				_set_buffer("counter")
 			else:
 				_set_buffer("attack")
@@ -1364,6 +1652,8 @@ func _start_roll(move_input: Vector2) -> void:
 	_is_ultimate_attack = false
 	_perfect_dodge_triggered_this_roll = false
 	_iframe_timer = float(_defense.get("iframes", 0.28))
+	if cores.burn_active_timer > 0.0:
+		cores.burn_active_timer = maxf(0.0, cores.burn_active_timer - 2.0)
 	_roll_dir = move_input.normalized() if move_input.length_squared() > 0.01 else _facing
 	if habit_memory != null and in_combat:
 		var ref_enemy: Node2D = lock_on_target if (lock_on_target != null and is_instance_valid(lock_on_target)) else _find_nearest_living_enemy(160.0)
@@ -1372,6 +1662,18 @@ func _start_roll(move_input: Vector2) -> void:
 	_facing = _roll_dir
 	_state = State.ROLL
 	_state_timer = float(_defense.get("roll_time", 0.30)) + float(_defense.get("roll_recovery", 0.0))
+	# Скачок (Маг): рывок — мгновенный телепорт сквозь врагов (стены держат).
+	if has_passive("blink"):
+		var old_mask := collision_mask
+		collision_mask = collision_mask & ~4
+		if rig != null:
+			rig.spawn_hit_burst(Color(0.62, 0.86, 1.0), 10)
+		move_and_collide(IsoMath.iso_move_velocity(_roll_dir, 84.0))
+		collision_mask = old_mask
+		reset_physics_interpolation()
+		if rig != null:
+			rig.spawn_shockwave_ring(Color(0.62, 0.86, 1.0), 26.0, 0.2)
+		_state_timer = 0.14
 	_buffered_action = ""
 	emit_signal("combat_activity")
 	if sfx:
@@ -1383,7 +1685,18 @@ func _try_context_finisher() -> bool:
 		if e is Node2D and is_instance_valid(e) and not bool(e.call("is_dead")):
 			var enemy := e as Node2D
 			var dist := IsoMath.iso_distance(global_position, enemy.global_position)
-			if dist <= 46.0:
+			var fin_range := 110.0 if has_passive("leap_finisher") else 46.0
+			if dist <= fin_range and (bool(enemy.call("is_posture_broken")) or bool(enemy.call("can_be_backstabbed", global_position))):
+				if dist > 40.0:
+					# Казнь с Разбега (Воин): прыжок к цели.
+					var to_e := IsoMath.iso_dir_normalized(enemy.global_position - global_position)
+					var old_mask := collision_mask
+					collision_mask = collision_mask & ~4
+					move_and_collide(IsoMath.iso_move_velocity(to_e, dist - 26.0))
+					collision_mask = old_mask
+					reset_physics_interpolation()
+					if rig != null:
+						rig.spawn_hit_burst(Color(1.0, 0.86, 0.50), 10)
 				if bool(enemy.call("is_posture_broken")):
 					var riposte := CombatTypes.AttackData.new("riposte", 72.0, 0.0, 0.14, 70.0, true, false, false, true, 0.14, 0.15, 0.35, 36.0)
 					_facing = IsoMath.iso_dir_normalized(enemy.global_position - global_position)
@@ -1405,13 +1718,23 @@ func _start_attack(atk: CombatTypes.AttackData, _stam_cost: float, hyperarmor: b
 		_current_attack_360 = false
 		_current_ult_pattern = ""
 		_current_lunge_override = -1.0
+		_current_skill = {}
+		# Рунный Клинок: последний удар серии — взрыв по кругу.
+		if current_weapon != null and current_weapon.finisher_aoe and not current_weapon.combo_attacks.is_empty() and atk == current_weapon.combo_attacks.back():
+			_current_attack_360 = true
+	if _is_skill_attack:
+		_projectile_attack = _current_skill_projectile
+	elif _is_counter_attack or _is_ultimate_attack or current_weapon == null:
+		_projectile_attack = false
+	else:
+		_projectile_attack = current_weapon.ranged and (atk == current_weapon.heavy_attack or current_weapon.combo_attacks.has(atk))
 	is_blocking = false
 	_current_attack = atk
 	_current_hyperarmor = hyperarmor
 	_hit_targets.clear()
 	_buffered_action = ""
 	if not _is_counter_attack:
-		_facing = _get_aim_direction(195.0 if _current_skill_projectile else 78.0)
+		_facing = _get_aim_direction(195.0 if _projectile_attack else 78.0)
 	_state = State.ATTACK_WINDUP
 	_state_timer = atk.windup_time
 	emit_signal("combat_activity")
@@ -1422,45 +1745,37 @@ func _start_attack(atk: CombatTypes.AttackData, _stam_cost: float, hyperarmor: b
 			habit_memory.record_light_attack(Time.get_ticks_msec() / 1000.0)
 
 
-func _emit_ultimate_projectiles() -> void:
-	var base_ang := atan2(_facing.y, _facing.x)
-	var candy_mult := cores.get_candy_damage_mult()
-	match _current_ult_pattern:
-		"ember_fan":
-			var offsets_deg := [-36.0, -18.0, 0.0, 18.0, 36.0]
-			for deg in offsets_deg:
-				var a := base_ang + deg_to_rad(deg)
-				var d := Vector2(cos(a), sin(a)).normalized()
-				emit_signal("player_projectile_requested", global_position + d * 14.0, d, "skill_ember", 22.0 * candy_mult, 16.0 * candy_mult, Color(1.0, 0.48, 0.18, 1.0))
-		"frost_ring":
-			for i in range(6):
-				var a := base_ang + (float(i) / 6.0) * TAU
-				var d := Vector2(cos(a), sin(a)).normalized()
-				emit_signal("player_projectile_requested", global_position + d * 12.0, d, "skill_frost", 18.0 * candy_mult, 18.0 * candy_mult, Color(0.50, 0.90, 1.0, 1.0))
-		_:
-			# Pure Warrior shockwave: extra burst ring for impact feel
-			if rig != null:
-				rig.spawn_shockwave_ring(Color(1.0, 0.92, 0.56, 1.0), 84.0, 0.36)
+# Своя анимация удара серии (anim_tag "combo5_N" → поза "windup_cN" и т.д.), если она есть в листе.
+func _attack_pose(base: String) -> String:
+	if _is_skill_attack:
+		var skill_variant := "%s_%s" % [base, str(_current_skill.get("id", ""))]
+		return skill_variant if rig.has_pose(skill_variant, _facing) else base
+	if _current_attack == null or _current_attack.anim_tag == "" or _is_ultimate_attack:
+		return base
+	var tag := _current_attack.anim_tag
+	var us := tag.rfind("_")
+	if us < 0:
+		return base
+	var variant := "%s_c%s" % [base, tag.substr(us + 1)]
+	return variant if rig.has_pose(variant, _facing) else base
 
 
 func _process_attack_windup(delta: float) -> void:
 	_state_timer -= delta
 	velocity = velocity.lerp(Vector2.ZERO, 12.0 * delta)
 	var prog := 1.0 - clampf(_state_timer / maxf(_current_attack.windup_time, 0.01), 0.0, 1.0)
-	rig.set_pose("windup", _facing, prog, 0.0, delta)
+	rig.set_pose(_attack_pose("windup"), _facing, prog, 0.0, delta)
 	if _state_timer <= 0.0:
 		_state = State.ATTACK_ACTIVE
 		_state_timer = _current_attack.active_time
 		var slash_tint := current_weapon.slash_tint
 		var slash_tag := current_weapon.slash_tag
-		if _is_ultimate_attack:
-			slash_tint = _current_skill_tint
-			slash_tag = _current_skill_vfx
+		if _is_skill_attack and bool(_current_skill.get("charged", false)):
+			# Заряженный навык Души (= Ультимейт): ярче и громче обычного.
 			rig.spawn_shockwave_ring(_current_skill_tint, 78.0, 0.34)
 			rig.spawn_hit_burst(_current_skill_tint, 20)
-			_emit_ultimate_projectiles()
 			emit_signal("hit_stop_requested", 0.06, 4.2)
-		elif _is_counter_attack:
+		if _is_counter_attack:
 			slash_tint = current_weapon.counter_tint
 			slash_tag = current_weapon.slash_tag
 			rig.spawn_hit_burst(current_weapon.counter_tint, 12)
@@ -1470,15 +1785,17 @@ func _process_attack_windup(delta: float) -> void:
 			slash_tint = _current_skill_tint
 			slash_tag = _current_skill_vfx if _current_skill_vfx != "" else current_weapon.slash_tag
 			rig.spawn_hit_burst(_current_skill_tint, 10)
-			if _current_skill_projectile:
-				_facing = _get_aim_direction(195.0)
-				var candy_mult := cores.get_candy_damage_mult()
-				emit_signal("player_projectile_requested", global_position + _facing * 8.0, _facing, slash_tag, _current_attack.damage * candy_mult, _current_attack.posture_damage * candy_mult, _current_skill_tint)
 		elif cores.oil_buff_timer > 0.0:
 			slash_tint = Color(1.0, 0.54, 0.22, 1.0)
 		elif empowered_strike:
 			slash_tint = Color(1.0, 0.90, 0.45, 1.0)
-		rig.play_slash(slash_tag, _facing, slash_tint)
+		if _projectile_attack:
+			_emit_attack_projectiles()
+		elif _current_attack_360 and not _is_ultimate_attack:
+			rig.spawn_shockwave_ring(slash_tint, maxf(48.0, _current_skill_reach if _is_skill_attack else current_weapon.reach_px + 8.0), 0.28)
+		# У листа с нарисованным мечом след удара уже в кадрах серии — не дублируем.
+		if not (rig.has_baked_weapon() and _attack_pose("attack") != "attack"):
+			rig.play_slash(slash_tag, _facing, slash_tint)
 		if sfx and not _is_counter_attack and not _is_ultimate_attack:
 			sfx.play("heavy_swing" if _current_attack.is_heavy else "sword_swing", 0.08, -4.0)
 
@@ -1488,9 +1805,9 @@ func _process_attack_active(delta: float) -> void:
 	var prog := 1.0 - clampf(_state_timer / maxf(_current_attack.active_time, 0.01), 0.0, 1.0)
 	var lunge_spd := _current_lunge_override if _current_lunge_override > 0.0 else _current_attack.lunge_speed
 	velocity = IsoMath.screen_dir_to_iso_velocity(_facing, lunge_spd) * (1.0 - prog * 0.65)
-	rig.set_pose("attack", _facing, prog, 0.0, delta)
+	rig.set_pose(_attack_pose("attack"), _facing, prog, 0.0, delta)
 
-	for e in get_tree().get_nodes_in_group("enemy"):
+	for e in ([] if _projectile_attack else get_tree().get_nodes_in_group("enemy")):
 		if e in _hit_targets:
 			continue
 		if e is Node2D and is_instance_valid(e) and not bool(e.call("is_dead")):
@@ -1501,15 +1818,15 @@ func _process_attack_active(delta: float) -> void:
 				reach = _current_skill_reach
 			elif _is_counter_attack:
 				reach = current_weapon.counter_reach_px
-			if dist <= reach:
-				var in_arc := _current_attack_360 or dist < 16.0
-				if not in_arc:
-					var to_e := Vector2(enemy.global_position.x - global_position.x, (enemy.global_position.y - global_position.y) * 2.0)
-					var fwd_w := Vector2(_facing.x, _facing.y * 2.0).normalized()
-					in_arc = fwd_w.dot(to_e.normalized()) >= -0.15
-				if in_arc:
-					_hit_targets.append(enemy)
-					_deliver_hit(enemy)
+			var in_zone := false
+			if _current_attack_360:
+				in_zone = dist <= reach
+			else:
+				# Своя форма зоны у каждого удара серии (дуга / выпад / круг / клин), см. CombatTypes.zone_contains.
+				in_zone = CombatTypes.zone_contains(_current_attack, _facing, enemy.global_position - global_position, reach)
+			if in_zone:
+				_hit_targets.append(enemy)
+				_deliver_hit(enemy)
 
 	if _state_timer <= 0.0:
 		_state = State.ATTACK_RECOVERY
@@ -1520,8 +1837,23 @@ func _deliver_hit(enemy: Node2D) -> void:
 	var dmg := _current_attack.damage * cores.get_candy_damage_mult()
 	var pos_dmg := _current_attack.posture_damage * cores.get_candy_damage_mult() * cores.get_flow_posture_mult()
 	if _is_counter_attack:
-		dmg *= _counter_power
-		pos_dmg *= _counter_power
+		dmg *= _counter_power * current_weapon.counter_mult
+		pos_dmg *= _counter_power * current_weapon.counter_mult
+	if not _is_skill_attack and not _is_ultimate_attack:
+		dmg *= _weapon_damage_mult()
+		if _current_attack.is_backstab or _current_attack.is_riposte:
+			dmg *= current_weapon.backstab_mult
+	# Хрупкий Лёд (Чародей): тяжёлый удар, контратака или навык по обмороженному врагу раскалывает лёд.
+	if has_passive("shatter") and enemy.has_method("has_status") and bool(enemy.call("has_status", "frost")) and (_current_attack.is_heavy or _is_counter_attack or _is_skill_attack):
+		pos_dmg += 45.0
+		enemy.call("clear_status", "frost")
+		if rig != null:
+			rig.spawn_hit_burst(Color(0.70, 0.94, 1.0), 16)
+		emit_signal("toast_requested", "Хрупкий Лёд: лёд расколот!", Color(0.70, 0.94, 1.0))
+	# Бесшумное Убийство (Тень): удар в спину по ничего не заметившему обычному врагу — насмерть.
+	if has_passive("silent_kill") and _current_attack.is_backstab and not (enemy is EnemyKnight2D):
+		dmg = maxf(dmg, float(enemy.get("hp")) + 1.0)
+	var was_burning := enemy.has_method("has_status") and bool(enemy.call("has_status", "burn"))
 	if cores.oil_buff_timer > 0.0 and not _is_skill_attack and not _is_ultimate_attack:
 		dmg *= 1.20
 	if empowered_strike:
@@ -1537,6 +1869,9 @@ func _deliver_hit(enemy: Node2D) -> void:
 
 	var push_dir := IsoMath.iso_dir_normalized(enemy.global_position - global_position)
 	var hit_res: Dictionary = enemy.call("receive_attack", dmg, pos_dmg, stun_add, push_dir, _current_attack)
+	# Детонация (Пиромант): горящий враг, убитый тобой, взрывается.
+	if was_burning and has_passive("detonate") and bool(enemy.call("is_dead")):
+		_detonate_at(enemy)
 	var hs := _current_attack.hit_stop
 	var shake := 3.0 if _current_attack.is_heavy else 1.5
 	if bool(hit_res.get("evaded", false)):
@@ -1554,6 +1889,12 @@ func _deliver_hit(enemy: Node2D) -> void:
 		_apply_defense_focus_loss(18.0)
 		emit_signal("hit_stop_requested", hs, shake)
 		return
+
+	# Статусы: оружие, навык, смазки. Сквозь блок проходит 35%.
+	if enemy.has_method("add_status_buildup"):
+		var st_mult := 0.35 if bool(hit_res.get("blocked", false)) else 1.0
+		for st in _get_hit_statuses():
+			enemy.call("add_status_buildup", str(st[0]), float(st[1]) * st_mult)
 
 	# Award combat Focus on successful non-deflected hits
 	if _current_attack.is_riposte or _current_attack.is_backstab:
@@ -1604,7 +1945,7 @@ func _process_attack_recovery(delta: float, move_input: Vector2) -> void:
 	_state_timer -= delta
 	velocity = velocity.lerp(Vector2.ZERO, 10.0 * delta)
 	var rec_prog := 1.0 - clampf(_state_timer / maxf(_current_attack.recovery_time, 0.01), 0.0, 1.0)
-	rig.set_pose("recovery", _facing, rec_prog, 0.0, delta)
+	rig.set_pose(_attack_pose("recovery"), _facing, rec_prog, 0.0, delta)
 
 	if Input.is_action_just_pressed("dodge") and cores.can_dodge():
 		_is_skill_attack = false
@@ -1613,6 +1954,14 @@ func _process_attack_recovery(delta: float, move_input: Vector2) -> void:
 		_start_roll(move_input)
 		return
 	if Input.is_action_just_pressed("block_parry"):
+		# Перехват (Рыцарь): блок обрывает восстановление после удара и сразу ставит парирование.
+		if has_passive("deflect_cancel"):
+			_end_attack_flags()
+			_state = State.LOCOMOTION
+			_trigger_parry_press()
+			is_blocking = true
+			emit_signal("combat_activity")
+			return
 		_set_buffer("parry")
 	elif Input.is_action_just_pressed("use_belt"):
 		_set_buffer("use_belt")
@@ -1621,9 +1970,7 @@ func _process_attack_recovery(delta: float, move_input: Vector2) -> void:
 	elif Input.is_action_just_pressed("skill_e"):
 		_set_buffer("skill_e")
 	elif Input.is_action_just_pressed("attack_primary"):
-		if Input.is_action_pressed("block_parry") and cores.is_ultimate_ready():
-			_set_buffer("ultimate")
-		elif _counter_window_timer > 0.0:
+		if _counter_window_timer > 0.0:
 			_set_buffer("counter")
 		else:
 			_set_buffer("attack")
@@ -1660,6 +2007,14 @@ func receive_enemy_attack(
 			# Поток и урон по Стойке — награда за парирование (RULES.md).
 			_open_counter_window("dodge", attacker)
 			cores.refund_dodge_charge(1)
+			# Микири (Убийца): рывок навстречу опасной атаке — наступить на оружие.
+			if has_passive("mikiri") and bool(attack_flags.get("is_crit", false)) and attacker != null and is_instance_valid(attacker):
+				var to_att := IsoMath.iso_dir_normalized(attacker.global_position - global_position)
+				if _roll_dir.normalized().dot(to_att) > 0.35:
+					_passive_stagger(attacker, 60.0, 1.0)
+					if rig != null:
+						rig.spawn_deflect_clash(attacker.global_position - global_position)
+					emit_signal("toast_requested", "✦ МИКИРИ!", Color(0.82, 0.74, 1.0))
 			if rig != null:
 				rig.spawn_perfect_dodge_vfx()
 			if sfx != null:
@@ -1677,6 +2032,7 @@ func receive_enemy_attack(
 
 	# Perfect Parry (Deflect) -> resets spam penalty, refunds 1 Dodge Charge & opens Counter-Attack window
 	if is_blocking and _parry_window_timer > 0.0 and front_facing:
+		_perfect_parry_frame = Engine.get_physics_frames()
 		_parry_spam_count = 0
 		_parry_spam_reset_timer = 0.0
 		if habit_memory != null:
@@ -1691,7 +2047,7 @@ func receive_enemy_attack(
 		if parry_full:
 			cores.refund_dodge_charge(1)
 		var bonus_focus := current_weapon.parry_bonus_focus if (current_weapon != null and parry_full) else 0.0
-		_award_combat_focus(float(_defense.get("parry_focus", 24.0)) + bonus_focus)
+		_award_combat_focus((float(_defense.get("parry_focus", 24.0)) + bonus_focus) * (2.0 if oath_timer > 0.0 else 1.0))
 		if parry_full and current_weapon != null and current_weapon.parry_empower_posture_mult > 1.0:
 			empowered_strike = true
 			rig.set_empowered_glow(true)
@@ -1723,7 +2079,8 @@ func receive_enemy_attack(
 		if habit_memory != null:
 			habit_memory.record_defense("blocked")
 		_block_counter_timer = GUARD_COUNTER_WINDOW
-		cores.hp = maxf(0.0, cores.hp - damage * float(_defense.get("block_chip", 0.15)))
+		var chip := 0.0 if oath_timer > 0.0 else float(_defense.get("block_chip", 0.15))
+		cores.hp = maxf(0.0, cores.hp - damage * chip)
 		var block_push := knock_spd * 0.85 if bool(attack_flags.get("guard_break_push", false)) else 68.0
 		velocity = IsoMath.iso_move_velocity(knock_dir, block_push)
 		rig.spawn_guard_sparks()
@@ -1800,6 +2157,10 @@ func receive_enemy_attack(
 		return "hit"
 
 	var custom_stun := float(attack_flags.get("custom_stun_dur", 0.24))
+	# Ответ Ярости (Берсерк): после пропущенного удара — окно контрудара с гипербронёй.
+	if has_passive("revenge") and attacker != null and is_instance_valid(attacker):
+		_open_counter_window("revenge", attacker)
+		_counter_window_timer = COUNTER_WINDOW + custom_stun
 	if not broke_focus and not _current_hyperarmor:
 		velocity = IsoMath.iso_move_velocity(knock_dir, knock_spd)
 		_state = State.STAGGER

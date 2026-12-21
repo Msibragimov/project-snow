@@ -251,6 +251,7 @@ func _physics_process(delta: float) -> void:
 				_process_attack_active(delta)
 			AIState.RECOVERY:
 				_process_recovery(delta)
+	velocity *= status_speed_mult()
 	move_and_slide()
 
 

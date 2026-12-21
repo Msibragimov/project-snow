@@ -5,6 +5,9 @@ const RES_HIGH := Vector2i(480, 270)
 const RES_LOW := Vector2i(320, 180)
 const MVP_LEVEL_SCENE := preload("res://scenes/world/mvp_level.tscn")
 const HUD_SCENE_PATH := "res://scenes/ui/hud_2d.tscn"
+## Уровень запуска. Пусто или "mvp" — старый MvpLevel из сцены; иначе путь к сцене уровня.
+## Командная строка перекрывает: `-- --level=mvp` или `-- --level=res://...tscn`.
+@export_file("*.tscn") var level_scene_path: String = ""
 
 var _current_res: Vector2i = RES_HIGH
 var _viewport_clip: Control
@@ -148,6 +151,18 @@ func _build_world_and_entities() -> void:
 	_music.name = "MusicLayers2D"
 	add_child(_music)
 
+	var want_level := level_scene_path
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--level="):
+			want_level = arg.substr(8)
+	if want_level != "" and want_level != "mvp" and ResourceLoader.exists(want_level):
+		var old_level := _sub_viewport.get_node_or_null("MvpLevel")
+		if old_level != null:
+			_sub_viewport.remove_child(old_level)
+			old_level.free()
+		_arena = (load(want_level) as PackedScene).instantiate() as Arena2D
+		_arena.name = "MvpLevel"
+		_sub_viewport.add_child(_arena)
 	_arena = _sub_viewport.get_node_or_null("MvpLevel") as Arena2D
 	if _arena == null:
 		_arena = MVP_LEVEL_SCENE.instantiate() as Arena2D
@@ -234,8 +249,10 @@ func _build_world_and_entities() -> void:
 		if _hud != null and _hud_ready_for_hints:
 			_hud.notify_skills_changed(_player)
 	)
-	_player.player_projectile_requested.connect(func(origin: Vector2, dir: Vector2, tag: String, dmg: float, pos_dmg: float, tint: Color) -> void:
-		_spawn_projectile(tag, origin, dir, 240.0, dmg, pos_dmg, true, tint)
+	_player.player_projectile_requested.connect(func(origin: Vector2, dir: Vector2, tag: String, dmg: float, pos_dmg: float, tint: Color, statuses: Array) -> void:
+		var proj := _spawn_projectile(tag, origin, dir, 240.0, dmg, pos_dmg, true, tint)
+		if proj != null:
+			proj.statuses = statuses
 	)
 
 
@@ -279,7 +296,30 @@ func _build_hud() -> void:
 			_player.equip_weapon(weapon_id)
 	)
 	_hud.merchant_buy_requested.connect(_on_merchant_buy_requested)
+	_hud.class_style_selected.connect(_on_class_style_selected)
+	_hud.class_relic_selected.connect(_on_class_relic_selected)
 	_hud.bonfire_meditate_requested.connect(_on_bonfire_meditate_requested)
+
+
+func _on_class_style_selected(style_id: String) -> void:
+	if _player == null:
+		return
+	_player.apply_class_style(style_id)
+	if _hud != null:
+		var prof := DefenseProfiles2D.get_profile(_player.defense_style)
+		var soul := ClassLoadouts2D.get_soul(str(prof.get("soul", "warrior")))
+		_hud.show_toast("%s — %s" % [str(soul.get("name", "")), str(prof.get("name", ""))], soul.get("tint", Color.WHITE))
+
+
+## Меню C (только для разработки): Реликвия выдаётся и надевается сразу.
+func _on_class_relic_selected(soul_id: String) -> void:
+	if _player == null:
+		return
+	if soul_id != "" and not _player.cores.relics_owned.has(soul_id):
+		_player.cores.relics_owned.append(soul_id)
+	if _player.equip_relic(soul_id) and _hud != null:
+		var rel := ClassLoadouts2D.get_relic(soul_id)
+		_hud.show_toast(("Надета: %s" % str(rel.get("name", ""))) if soul_id != "" else "Реликвия снята", rel.get("tint", Color(0.8, 0.8, 0.86)))
 
 
 func _spawn_projectile(
@@ -292,11 +332,12 @@ func _spawn_projectile(
 	from_player: bool,
 	tint: Color,
 	shooter: Node2D = null
-) -> void:
+) -> Projectile2D:
 	var proj := Projectile2D.new()
 	proj.add_to_group("projectile")
 	_arena.y_sort_root.add_child(proj)
 	proj.setup(tag, origin, dir, speed, dmg, pos_dmg, from_player, _arena, _player, _sfx, tint, shooter)
+	return proj
 
 
 func _clear_projectiles() -> void:
@@ -332,20 +373,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					_player.handle_mouse_wheel(mb.button_index, shift_down)
 					get_viewport().set_input_as_handled()
 					return
-	# Плейтест уворота: F7 переключает защитный стиль (только в debug-сборке).
-	if OS.is_debug_build() and event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).physical_keycode == KEY_F7:
-		if _player != null:
-			_player.set_defense_style(DefenseProfiles2D.next_style(_player.defense_style))
-			if _hud != null:
-				var prof := DefenseProfiles2D.get_profile(_player.defense_style)
-				_hud.show_toast("Стиль защиты: %s (%s) — перекатов %d%s, блок пропускает %d%%, контратака с парирования: %s" % [
-					str(prof.get("name", "")),
-					str(prof.get("weight", "")),
-					int(prof.get("charges", 1)),
-					"" if float(prof.get("iframes", 0.0)) > 0.0 else " без неуязвимости",
-					int(round(float(prof.get("block_chip", 0.15)) * 100.0)),
-					"нет" if float(prof.get("parry_counter_mult", 1.0)) <= 0.0 else "×%.2f" % float(prof.get("parry_counter_mult", 1.0)),
-				], Color(0.7, 0.9, 1.0))
+	# F7 — старая клавиша плейтеста стилей: теперь открывает меню Души и Стиля (основная клавиша C).
+	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).physical_keycode == KEY_F7:
+		if _player != null and _hud != null and not _hud.is_any_modal_open():
+			_hud.open_class_menu(_player)
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("toggle_pixel_res"):
@@ -398,6 +429,7 @@ func _execute_interact(nearest: Dictionary, in_c: bool) -> void:
 			if rewards.is_empty():
 				rewards = {"relic": true, "ash_resin": 2, "gold": 45}
 			var loot_str := _player.cores.add_loot(rewards)
+			_player.on_loot_gained()
 			if _sfx != null:
 				_sfx.play("item_use", 0.04, -1.0)
 			_hud.show_toast("Сундук открыт: " + loot_str, Color(0.56, 0.88, 1.0), 4.0)
@@ -421,6 +453,7 @@ func _execute_interact(nearest: Dictionary, in_c: bool) -> void:
 			_arena.collect_loot_node(str(nearest.get("id", "")), wi_node)
 			var rewards_l: Dictionary = nearest.get("data", {})
 			var got_str := _player.cores.add_loot(rewards_l)
+			_player.on_loot_gained()
 			if _sfx != null:
 				_sfx.play("item_use", 0.05, -2.0)
 			_hud.show_toast("Подобрано: " + got_str, Color(0.76, 0.92, 1.0), 3.2)

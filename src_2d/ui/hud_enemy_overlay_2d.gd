@@ -125,6 +125,11 @@ func update_enemies(
 				st_lbl.text = "КОЛЕБАНИЕ"
 				st_lbl.modulate = Color(1.0, 0.84, 0.36)
 				st_lbl.visible = true
+			elif enemy.has_method("get_status_display") and not (enemy.call("get_status_display") as Dictionary).is_empty():
+				var sd: Dictionary = enemy.call("get_status_display")
+				st_lbl.text = str(sd.get("text", ""))
+				st_lbl.modulate = sd.get("col", Color.WHITE)
+				st_lbl.visible = true
 			elif enemy.has_method("is_guarding") and bool(enemy.call("is_guarding")):
 				st_lbl.text = "БЛОК"
 				st_lbl.modulate = Color(0.68, 0.84, 0.98)

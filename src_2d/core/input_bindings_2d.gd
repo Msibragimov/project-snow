@@ -22,6 +22,7 @@ const BINDABLE_ACTIONS: Array[Dictionary] = [
 	{"action": "belt_next", "label": "След. ячейка пояса"},
 	{"action": "interact", "label": "Взаимодействие"},
 	{"action": "stealth_toggle", "label": "Скрытность"},
+	{"action": "class_menu", "label": "Меню Души и Стиля"},
 ]
 
 const VALID_MOUSE_BUTTONS: Array[int] = [

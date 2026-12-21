@@ -81,6 +81,7 @@ func _physics_process(delta: float) -> void:
 			AIState.RECOVERY:
 				_process_recovery(delta)
 
+	velocity *= status_speed_mult()
 	move_and_slide()
 
 
@@ -105,6 +106,8 @@ func _process_idle_patrol(delta: float) -> void:
 
 
 func _can_see_player() -> bool:
+	if blind_timer > 0.0:
+		return false
 	if player_ref == null or not is_instance_valid(player_ref):
 		return false
 	if int(player_ref.get("_state")) == Player2D.State.DEAD:
