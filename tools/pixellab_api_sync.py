@@ -149,20 +149,14 @@ CHARACTER_PRESETS: Dict[str, Dict[str, Any]] = {
 }
 
 
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import pixellab_guard  # noqa: E402
+
+
 def _load_api_key() -> str:
-    key = os.environ.get("PIXELLAB_API_KEY", "").strip()
-    if key:
-        return key
-    env_file = ROOT / ".env"
-    if env_file.exists():
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            if k.strip() == "PIXELLAB_API_KEY":
-                return v.strip().strip('"').strip("'")
-    return ""
+    return pixellab_guard.load_api_key()
 
 
 def _validate_manifest() -> List[str]:
@@ -200,34 +194,39 @@ def _run_importer(zip_path: Path, name: str) -> None:
 
 def _request_generation(name: str, api_key: str) -> Dict[str, Any]:
     cfg = CHARACTER_PRESETS[name]
+    size = int(cfg["size"])
+    est_cost = 1.0 + max(1, (size * size * 8 + 65535) // 65536)
     payload = {
+        "name": name,
         "description": cfg["prompt"],
-        "image_size": {"width": cfg["size"], "height": cfg["size"]},
+        "image_size": {"width": size, "height": size},
         "view": cfg.get("view", "low top-down"),
-        "outline": cfg.get("outline", "default"),
-        "detail": cfg.get("detail", "highly detailed"),
-        "n_directions": 8,
-        "paperdoll": bool(cfg.get("paperdoll", False)),
+        "template_id": "mannequin",
+        "outline": cfg.get("outline", "single color black outline"),
+        "detail": cfg.get("detail", "medium detail"),
+        "no_background": True,
+        "paperdoll_base": bool(cfg.get("paperdoll", False)),
+        "enhance_prompt": False,
     }
-    endpoint = f"{API_BASE.rstrip('/')}/create-character-with-8-directions"
-    req = urllib.request.Request(
-        endpoint,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        method="POST",
+    endpoint = "/create-character-v3"
+    pixellab_guard.validate_request(endpoint=endpoint, payload=payload, estimated_cost=est_cost, stage="sprint")
+    result = pixellab_guard.guarded_post(
+        endpoint=endpoint,
+        payload=payload,
+        estimated_cost=est_cost,
+        label=f"pixellab_api_sync:{name}",
+        stage="sprint",
+        poll_job=False,
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    return result["response"]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="PixelLab v2 API & Importer sync tool for Project Snow.")
     parser.add_argument("--list", action="store_true", help="List all configured Project Snow presets.")
     parser.add_argument("--dry-run", action="store_true", help="Validate all presets and importer links without API calls.")
-    parser.add_argument("--preset", type=str, default="", help="Preset name (or 'all') to submit to PixelLab API v2.")
+    parser.add_argument("--preset", type=str, default="", help="Preset name (or 'all' with --confirm-budget) to submit to PixelLab API v2.")
+    parser.add_argument("--confirm-budget", action="store_true", help="Explicit confirmation required for batch --preset all.")
     parser.add_argument("--import-zip", type=str, default="", help="Import an already downloaded PixelLab ZIP archive.")
     parser.add_argument("--name", type=str, default="", help="Target asset name when using --import-zip.")
     args = parser.parse_args()
@@ -257,6 +256,9 @@ def main() -> int:
         return 0
 
     if args.preset:
+        if args.preset == "all" and not args.confirm_budget:
+            print("[BLOCKED] Batch --preset all requires explicit --confirm-budget flag to protect credits.")
+            return 1
         api_key = _load_api_key()
         if not api_key:
             print("[ERROR] PIXELLAB_API_KEY is not set in environment or .env. Run with --dry-run to verify config.")
@@ -269,9 +271,8 @@ def main() -> int:
             try:
                 resp = _request_generation(t, api_key)
                 print(f"[SUBMITTED] {t}: {json.dumps(resp, ensure_ascii=False)}")
-            except urllib.error.HTTPError as exc:
-                body = exc.read().decode("utf-8", errors="replace")
-                print(f"[HTTP ERROR] {t}: {exc.code} {body}")
+            except (urllib.error.HTTPError, RuntimeError, ValueError) as exc:
+                print(f"[ERROR] {t}: {exc}")
                 return 1
         return 0
 

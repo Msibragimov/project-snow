@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://sandbox/sandbox_block_2d.gd" id="1"]
+
+[sub_resource type="CanvasItemMaterial" id="unlit"]
+light_mode = 1
+
+[node name="SandboxBlock" type="StaticBody2D"]
+material = SubResource("unlit")
+script = ExtResource("1")
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="."]
+polygon = PackedVector2Array(0, -8, 16, 0, 0, 8, -16, 0)

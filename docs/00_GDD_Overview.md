@@ -74,7 +74,7 @@ flowchart LR
 
 ## 5. Навигация по модулям ГДД
 
-* [PROJECT_CONTEXT.md](file:///c:/Users/Onigiri/Downloads/docs/Projects/Godot/project-snow/docs/PROJECT_CONTEXT.md) — **Краткий срез текущего состояния проекта (Handoff для нового чата)**: все реализованные и запланированные механики, карта `src_2d/` *(арты временно отложены)*.
+* [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) — **с чего войти в проект**: ссылки на правила, архитектуру кода, ошибки и планы.
 * [01_Combat_and_Classes.md](file:///c:/Users/Onigiri/Downloads/docs/Projects/Godot/project-snow/docs/01_Combat_and_Classes.md) — Боевая система, «Ядро + Шкала», Лекарства и Еда, скролл `Q × E`, 3 Души × 2 Стиля, 7 Статусов, Реликвии, Слоты и Вес.
 * [02_Living_World_and_Death.md](file:///c:/Users/Onigiri/Downloads/docs/Projects/Godot/project-snow/docs/02_Living_World_and_Death.md) — Сеттинг, кластерный мир *Dark Souls 1*, Костёр Пепла (отдых, Отражение Битвы), 5 систем «живого мира», Данжи и механика смерти.
 * [03_Multiplayer_and_PvP.md](file:///c:/Users/Onigiri/Downloads/docs/Projects/Godot/project-snow/docs/03_Multiplayer_and_PvP.md) — Архитектура `Command Pattern` и план пост-релизного модуля: Кооператив 2–4 и PvP-Арена.

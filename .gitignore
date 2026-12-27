@@ -10,3 +10,7 @@ tools/_staging/
 # Local backups and scratch output
 _backups/
 tools/_tmp/
+
+# Secrets and cloud scratch archives
+.env
+_tmp_cloud/

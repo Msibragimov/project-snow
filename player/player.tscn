@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://player/player_2d.gd" id="1_08t41"]
+[ext_resource type="Texture2D" path="res://assets/sprites_2d/light_radial_dither.png" id="2_1ie0h"]
+[ext_resource type="Script" path="res://visuals/sprite_rig_2d.gd" id="rig"]
+[ext_resource type="Script" path="res://player/player_fx_2d.gd" id="fx"]
+[ext_resource type="Script" path="res://player/player_targeting_2d.gd" id="targeting"]
+[ext_resource type="Script" path="res://player/player_loadout_2d.gd" id="loadout"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_42nxq"]
+radius = 7.0
+
+[node name="Player" type="CharacterBody2D" unique_id=543434411]
+collision_layer = 2
+collision_mask = 5
+motion_mode = 1
+script = ExtResource("1_08t41")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=742738918]
+position = Vector2(0, -2)
+shape = SubResource("CircleShape2D_42nxq")
+
+[node name="TorchLight" type="PointLight2D" parent="." unique_id=653680052]
+position = Vector2(0, -16)
+color = Color(1, 0.7, 0.36, 1)
+energy = 1.25
+shadow_enabled = true
+texture = ExtResource("2_1ie0h")
+texture_scale = 2.15
+
+[node name="Rig" type="Node2D" parent="."]
+script = ExtResource("rig")
+body_asset = "hero_warrior"
+
+[node name="Fx" type="Node" parent="."]
+script = ExtResource("fx")
+
+[node name="Targeting" type="Node" parent="."]
+script = ExtResource("targeting")
+
+[node name="Loadout" type="Node" parent="."]
+script = ExtResource("loadout")

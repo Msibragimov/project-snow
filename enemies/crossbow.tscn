@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://enemies/enemy_mob.tscn" id="1"]
+
+[node name="Crossbow" instance=ExtResource("1")]
+archetype = "crossbow"
+move_speed = 48.0
+attack_range = 175.0
+damage = 20.0
+posture_damage = 18.0
+windup_duration = 0.62
+max_hp = 65.0
+max_posture = 62.0
+gold_reward = 30
+
+[node name="Rig" parent="." index="1"]
+body_asset = "enemy_crossbow"
+default_weapon = "crossbow"
+default_offhand = ""

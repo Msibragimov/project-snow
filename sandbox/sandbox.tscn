@@ -1,0 +1,80 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://sandbox/sandbox_2d.gd" id="1_0gved"]
+[ext_resource type="Script" path="res://game/pixel_screen_2d.gd" id="screen"]
+[ext_resource type="PackedScene" path="res://sandbox/sandbox_level.tscn" id="2_xyior"]
+[ext_resource type="Script" path="res://audio/sfx_synth.gd" id="4_abcs4"]
+[ext_resource type="PackedScene" path="res://ui/hud_2d.tscn" id="5_4t0ed"]
+[ext_resource type="Script" path="res://audio/music_layers_2d.gd" id="music"]
+[ext_resource type="Script" path="res://game/shadow_duel_2d.gd" id="duel"]
+[ext_resource type="PackedScene" path="res://sandbox/sandbox_panel.tscn" id="panel"]
+[ext_resource type="PackedScene" path="res://sandbox/sandbox_watch.tscn" id="watch"]
+
+[node name="Sandbox" type="Node"]
+process_mode = 3
+script = ExtResource("1_0gved")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.02, 0.025, 0.04, 1)
+
+[node name="ViewportClip" type="Control" parent="."]
+process_mode = 1
+clip_contents = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("screen")
+
+[node name="SubViewport" type="SubViewport" parent="ViewportClip"]
+snap_2d_transforms_to_pixel = true
+snap_2d_vertices_to_pixel = true
+canvas_item_default_texture_filter = 0
+size = Vector2i(480, 270)
+render_target_update_mode = 4
+
+[node name="Level" parent="ViewportClip/SubViewport" instance=ExtResource("2_xyior")]
+
+[node name="IsoPixelCamera2D" type="Camera2D" parent="ViewportClip/SubViewport"]
+physics_interpolation_mode = 2
+
+[node name="DisplayRect" type="TextureRect" parent="ViewportClip"]
+texture_filter = 1
+layout_mode = 0
+mouse_filter = 2
+expand_mode = 1
+
+[node name="SfxSynth" type="Node" parent="."]
+script = ExtResource("4_abcs4")
+
+[node name="MusicLayers2D" type="Node" parent="."]
+script = ExtResource("music")
+
+[node name="ShadowDuel" type="Node" parent="."]
+script = ExtResource("duel")
+keep_memory_on_disk = false
+
+[node name="Hud2D" parent="." instance=ExtResource("5_4t0ed")]
+
+[node name="SandboxHint" type="CanvasLayer" parent="."]
+layer = 11
+
+[node name="Label" type="Label" parent="SandboxHint"]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_top = 6.0
+grow_horizontal = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 1
+text = "СЦЕНА МЕХАНИК"
+
+[node name="SandboxWatch" parent="." instance=ExtResource("watch")]
+
+[node name="SandboxPanel" parent="." instance=ExtResource("panel")]

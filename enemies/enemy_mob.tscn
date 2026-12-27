@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://enemies/enemy_mob_2d.gd" id="1_mkdse"]
+[ext_resource type="Script" path="res://visuals/sprite_rig_2d.gd" id="rig"]
+[ext_resource type="Script" path="res://enemies/mob_fx_2d.gd" id="fx"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_3j7xd"]
+radius = 7.0
+
+[node name="EnemyMob" type="CharacterBody2D" unique_id=747244297]
+collision_layer = 4
+collision_mask = 3
+motion_mode = 1
+script = ExtResource("1_mkdse")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=742805760]
+position = Vector2(0, -2)
+shape = SubResource("CircleShape2D_3j7xd")
+
+[node name="Rig" type="Node2D" parent="."]
+script = ExtResource("rig")
+body_asset = "enemy_footman"
+is_enemy_body = true
+default_weapon = "footman_sword"
+default_offhand = "footman_shield"
+
+[node name="Fx" type="Node" parent="."]
+script = ExtResource("fx")

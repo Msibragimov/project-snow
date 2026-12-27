@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://enemies/enemy_mob.tscn" id="1"]
+
+[node name="Footman" instance=ExtResource("1")]
+archetype = "footman"
+move_speed = 62.0
+attack_range = 42.0
+damage = 18.0
+posture_damage = 22.0
+windup_duration = 0.48
+max_hp = 85.0
+max_posture = 85.0
+gold_reward = 25
+
+[node name="Rig" parent="." index="1"]
+body_asset = "enemy_footman"
+default_weapon = "footman_sword"
+default_offhand = "footman_shield"

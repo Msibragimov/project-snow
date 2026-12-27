@@ -161,7 +161,7 @@ python tools/import_pixellab.py "C:\Downloads\hero.zip" --name hero_north --size
 
 ### Подключение слоя брони в Godot (`SpriteRig2D`)
 
-Движок уже поддерживает модульные Paperdoll-слои в [sprite_rig_2d.gd](file:///c:/Users/Onigiri/Downloads/docs/Projects/Godot/project-snow/src_2d/sprite_rig_2d.gd):
+Движок уже поддерживает модульные Paperdoll-слои в [sprite_rig_2d.gd](../visuals/sprite_rig_2d.gd):
 
 ```gdscript
 # Надеть комплект брони поверх тела Героя (синхронизирует кадры, поворот и hit-flash автоматически):

@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/astral_arena_2d.gd" id="1"]
+
+[node name="AstralArena" type="Node2D"]
+z_index = -40
+script = ExtResource("1")

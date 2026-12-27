@@ -6,9 +6,11 @@ and generates matching 2D Normal Maps (*_n.png) + dithered radial light texture.
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -292,6 +294,41 @@ def export_one_aseprite(ase_path: Path) -> None:
         print(f"Exported {name}: {frames} frames ({frame_w}x{frame_h}), tags={len(tags)}, sockets={has_sockets}")
 
 
+def _print_dry_run(ase_files: List[Path], with_light: bool) -> None:
+    print(f"[DRY-RUN] Would export {len(ase_files)} .aseprite file(s) from {ASEPRITE_DIR} -> {SPRITES_OUT}:")
+    for ase_path in ase_files:
+        stem = ase_path.stem
+        is_flat = stem.startswith("vfx_") or stem.startswith("ui_")
+        targets = [f"{stem}.png", f"{stem}.json"]
+        if not is_flat:
+            targets.insert(1, f"{stem}_n.png")
+        print(f"  - {ase_path.name} -> {', '.join(targets)}")
+    if with_light:
+        print(f"  - [light] -> {SPRITES_OUT / 'light_radial_dither.png'}")
+
+
+def _resolve_only_targets(names: List[str]) -> List[Path]:
+    selected: List[Path] = []
+    seen: set[str] = set()
+    missing: List[str] = []
+    for raw in names:
+        stem = raw[:-9] if raw.lower().endswith(".aseprite") else raw
+        stem = Path(stem).name
+        if stem in seen:
+            continue
+        seen.add(stem)
+        candidate = ASEPRITE_DIR / f"{stem}.aseprite"
+        if not candidate.exists():
+            missing.append(stem)
+        else:
+            selected.append(candidate)
+    if missing:
+        raise FileNotFoundError(
+            f"Requested .aseprite file(s) not found in {ASEPRITE_DIR}: {', '.join(missing)}"
+        )
+    return selected
+
+
 def export_all() -> None:
     SPRITES_OUT.mkdir(parents=True, exist_ok=True)
     ase_files = sorted(ASEPRITE_DIR.glob("*.aseprite"))
@@ -305,5 +342,71 @@ def export_all() -> None:
     print(f"Generated light_radial_dither.png in {SPRITES_OUT}")
 
 
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Safely re-export .aseprite files from assets/aseprite/ into assets/sprites_2d/. "
+            "Requires --only or --all; running with no arguments prints help and exits without modifying files."
+        )
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--only",
+        nargs="+",
+        metavar="NAME",
+        help="Export only the listed asset stem(s) (e.g. --only hero_warrior weapons).",
+    )
+    mode.add_argument(
+        "--all",
+        action="store_true",
+        help="Export all .aseprite files in assets/aseprite/ plus light_radial_dither.png.",
+    )
+    parser.add_argument(
+        "--with-light",
+        action="store_true",
+        help="Also regenerate light_radial_dither.png when using --only.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print what would be exported without running Aseprite or writing files.",
+    )
+    args = parser.parse_args(argv)
+
+    if not args.all and not args.only:
+        parser.print_help()
+        return 0
+
+    if args.all:
+        ase_files = sorted(ASEPRITE_DIR.glob("*.aseprite"))
+        if not ase_files:
+            print(f"[ERROR] No .aseprite files found in {ASEPRITE_DIR}", file=sys.stderr)
+            return 1
+        with_light = True
+    else:
+        try:
+            ase_files = _resolve_only_targets(args.only)
+        except FileNotFoundError as exc:
+            print(f"[ERROR] {exc}", file=sys.stderr)
+            return 1
+        with_light = bool(args.with_light)
+
+    if args.dry_run:
+        _print_dry_run(ase_files, with_light=with_light)
+        return 0
+
+    if args.all:
+        export_all()
+        return 0
+
+    SPRITES_OUT.mkdir(parents=True, exist_ok=True)
+    for ase_path in ase_files:
+        export_one_aseprite(ase_path)
+    if with_light:
+        generate_dithered_light_texture(SPRITES_OUT / "light_radial_dither.png", 128)
+        print(f"Generated light_radial_dither.png in {SPRITES_OUT}")
+    return 0
+
+
 if __name__ == "__main__":
-    export_all()
+    raise SystemExit(main())

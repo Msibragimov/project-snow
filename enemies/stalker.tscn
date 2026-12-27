@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://enemies/enemy_mob.tscn" id="1"]
+
+[node name="Stalker" instance=ExtResource("1")]
+archetype = "stalker"
+move_speed = 76.0
+attack_range = 40.0
+damage = 16.0
+posture_damage = 18.0
+windup_duration = 0.46
+status_id = "bleed"
+status_amount = 42.0
+max_hp = 75.0
+max_posture = 68.0
+gold_reward = 35
+
+[node name="Rig" parent="." index="1"]
+body_asset = "enemy_stalker"
+default_weapon = "stalker_dagger"
+default_offhand = ""

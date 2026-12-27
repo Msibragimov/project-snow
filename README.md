@@ -26,7 +26,7 @@
 3. **Automated Aseprite CLI + Lua Asset Pipeline (`tools/`)**
    Programmatically assembles multi-layer `.aseprite` sources (including `ui_icons.aseprite` and `ui_hud_frames.aseprite`), exports packed spritesheets, parses weapon/hand socket coordinates into JSON, and generates 2D normal maps.
 4. **Sekiro × Souls Combat & Core/Scale Resource Loop**
-   - **Perfect Dodge & 160 ms Parry Counter**: Passing through an attack with dodge i-frames or landing a 160 ms parry opens a `0.65s` window where `LMB` cancels recovery into a zero-stamina, hyper-armored dash counter-strike.
+   - **Perfect Dodge & 220 ms Parry Counter**: Dodging within the last 220 ms before a strike lands (through it or out of its zone) or landing a 220 ms parry opens a `0.65s` window where `LMB` cancels recovery into a zero-stamina, hyper-armored dash counter-strike.
    - **Unified Focus Core (`RMB + LMB`)**: Perfect evasions, parries, and counters fill the Focus bar and overflow into the **Focus Core** ultimate charge without draining the base Focus bar on activation.
    - **2× HP Core + 4-Slot Belt (`[R]`)**: The HP Core stores `2× max_hp` reserve with no auto-refill — heal intentionally via equipped belt consumables or rest at the Ash Bonfire (restores scales to `100%`, cores to at least `50%`, and resets the zone).
    - **Dual Loadout & Stealth**: Swap mid-combat between *Northern Sword + Shield* and *Ash Greataxe*, or crouch (`Ctrl`) for backstabs.
@@ -41,8 +41,8 @@ flowchart LR
     ASE["Multi-layer .aseprite sources"] --> LUA["Aseprite CLI + Lua exporter"]
     LUA --> PNG["Spritesheets + *_n.png Normal Maps + JSON sockets"]
   end
-  subgraph Runtime["Godot 4.7 Runtime (scenes/ & src_2d/)"]
-    MAIN["Prototype2DMain (SubViewport 480x270 / 320x180)"] --> LVL["MvpLevel (TileMapLayer + YSortRoot)"]
+  subgraph Runtime["Godot 4.7 Runtime "]
+    MAIN["GameMain2D (SubViewport 480x270 / 320x180)"] --> LVL["Level (TileMapLayer + YSortRoot)"]
     LVL --> PLY["Player2D + SpriteRig2D + ResourceCores2D"]
     LVL --> ENM["EnemyBase2D + Arena2D + WorldInteractable2D"]
     MAIN --> HUD["Hud2D (Sekiro Esc Menu + 4-Slot Belt)"]
@@ -60,7 +60,7 @@ flowchart LR
 | :--- | :--- |
 | `W A S D` | 8-directional movement across 2:1 isometric terrain |
 | `Shift` / `Shift + LMB` | Sprint / Dash attack |
-| `Space` | Dodge roll (i-frames; evading through a hit triggers **Perfect Dodge**) |
+| `Space` | Dodge roll (i-frames; a last-moment dodge is a **Perfect Dodge**, except for Knight and Berserker) |
 | `Ctrl` / `Ctrl + LMB` | Stealth crouch / Backstab from behind |
 | `Tab` | Lock-on with auto-target switching on enemy death |
 | `Shift + Scroll` / `1` / `2` | Swap weapons (**Northern Sword + Shield** / **Ash Greataxe**) |
@@ -69,8 +69,8 @@ flowchart LR
 | `Z` `X` / `←` `→` & `R` | Select 1 of 4 belt slots and use consumable (`R`) |
 | `F` | Interact (Ash Bonfire, Merchant, chest, lever, runes, fog gate, loot) |
 | `LMB` (tap / hold) | Light combo / Charged heavy / Execute / **Dash Counter** after perfect defense |
-| `RMB` (tap / hold) | **Perfect Parry (160 ms)** / Guard |
-| `RMB + LMB` | **Ultimate** at `100%` Focus Core |
+| `RMB` (tap / hold) | **Perfect Parry (220 ms)** / Guard |
+| `Q` at `100%` Focus Core | **Ultimate**: charged form of the Soul skill |
 | `F2` / `Esc` / `Backspace` | Toggle pixel resolution (`480×270` ↔ `320×180`) / *Sekiro*-style Menu / Respawn at Bonfire |
 
 ---
@@ -83,10 +83,10 @@ flowchart LR
 
 ### Run & Edit Levels
 1. Clone the repository and open `project.godot` in **Godot 4.7+**.
-2. Press **`F5`** to launch `scenes/prototype_2d.tscn`.
-3. For manual level design, open **`scenes/world/mvp_level.tscn`**:
+2. Press **`F5`** to launch `game/game.tscn`.
+3. For manual level design, open **`world/levels/mvp_level.tscn`**:
    - Paint ground, `ruin_border` walls, and `ice_water` / `frozen_ice` directly on `GroundLayer`.
-   - Drag enemy, bonfire, chest, rune, and prop `@tool` prefabs from `scenes/entities/` and `scenes/props/` into `YSortRoot` and tweak parameters in the Inspector.
+   - Drag enemy, bonfire, chest, rune, and prop scenes from `enemies/` and `world/props/` into `YSortRoot` and tweak parameters in the Inspector.
 
 ### Sprite Pipeline (`tools/`)
 ```bash
@@ -103,22 +103,19 @@ python tools/aseprite_pipeline.py
 
 ```text
 project-snow/
-├── scenes/
-│   ├── prototype_2d.tscn     # Main entry scene (SubViewport + MvpLevel + Hud2D)
-│   ├── world/mvp_level.tscn  # Editable 4-zone isometric level (TileMapLayer + prefabs)
-│   ├── ui/hud_2d.tscn        # Minimalist HUD & Sekiro-style Esc menu
-│   ├── entities/             # @tool + @export player, mob & boss prefabs
-│   └── props/                # Interactables, braziers, lighting & decor prefabs
-├── src_2d/
-│   ├── core/                 # AssetCache2D, CombatTypes, SfxSynth
-│   ├── entities/             # Shared EnemyBase2D & enemy controllers
-│   └── world/                # WorldInteractable2D, Brazier2D
-├── assets/
-│   ├── aseprite/             # Multi-layer .aseprite sources (sprites, icons, HUD frames)
-│   ├── sprites_2d/           # Exported PNGs, Normal Maps (*_n.png) & JSON socket metadata
-│   └── tilesets/             # Native isometric TileSet (iso_ground_tileset.tres)
-├── tools/                    # Aseprite CLI + Lua pipeline & Godot scene generators
-└── docs/                     # Modular GDD & PROJECT_CONTEXT.md (in Russian)
+├── game/        # Main scene (F5): wiring, pixel screen & camera, Shadow duel flow
+├── sandbox/     # Mechanics sandbox (F6): same game, flat floor, figures instead of sprites
+├── player/      # Hero: combat, targeting, loadout, resources, FX
+├── enemies/     # Enemy base, one scene per enemy, squad AI
+├── combat/      # Weapon, skill and defence data; projectiles
+├── world/       # Levels, interactables, astral arena
+├── ui/          # HUD & menus
+├── visuals/     # Sprite rig and effects
+├── audio/       # Procedural SFX and music
+├── core/        # Isometric math, input bindings
+├── assets/      # .aseprite sources, exported PNG + normal maps + JSON, tilesets
+├── tools/       # Aseprite / PixelLab pipeline (ignored by Godot)
+└── docs/        # Design docs; start with ARCHITECTURE.md (in Russian)
 ```
 
 ---
