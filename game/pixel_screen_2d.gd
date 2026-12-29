@@ -1,8 +1,9 @@
 class_name PixelScreen2D
 extends Control
-## Экран игры: мир рисуется в маленький SubViewport и растягивается на окно ровно
-## в целое число раз, чтобы пиксели были одинаковыми. Здесь же камера: следование
-## за героем, тряска и толчок от ударов. Что именно показывать, решает game_main_2d.gd.
+## Экран игры: мир рисуется сразу в разрешении окна, а камера увеличивает его ровно
+## в целое число раз, чтобы пиксели графики были одинаковыми. Так бойцы и камера движутся
+## шагом в один пиксель экрана, а не в целый пиксель мира, и ничего не дрожит.
+## Здесь же следование за героем, тряска и толчок от ударов. Что показывать, решает game_main_2d.gd.
 
 const RES_HIGH := Vector2i(480, 270)
 const RES_LOW := Vector2i(320, 180)
@@ -23,7 +24,8 @@ var _camera_pos: Vector2 = Vector2.ZERO
 var _focus_prev: Vector2 = Vector2.ZERO
 var _focus_curr: Vector2 = Vector2.ZERO
 var _focus_valid: bool = false
-var _subpixel_offset: Vector2 = Vector2.ZERO
+# Во сколько раз увеличен мир: пиксель графики = столько пикселей экрана.
+var _pixel_scale: int = 1
 var _shake_amount: float = 0.0
 var _shake_timer: float = 0.0
 # Направленный толчок камеры (пиксели мира), затухает пружиной.
@@ -33,12 +35,12 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.randomize()
-	viewport.size = resolution
+	fit_to_window()
 	_display_rect.texture = viewport.get_texture()
 
 
 func toggle_resolution() -> void:
-	# Размер SubViewport пересчитает fit_to_window под целочисленный масштаб.
+	# Масштаб и размер SubViewport пересчитает fit_to_window.
 	resolution = RES_LOW if resolution == RES_HIGH else RES_HIGH
 
 
@@ -56,8 +58,7 @@ func kick(direction: Vector2, strength: float) -> void:
 ## Перенести камеру сразу, без плавного пролёта.
 func snap_camera_to(world_pos: Vector2) -> void:
 	_camera_pos = world_pos + LOOK_OFFSET
-	camera.global_position = _camera_pos.round()
-	_subpixel_offset = Vector2.ZERO
+	camera.global_position = _to_screen_grid(_camera_pos)
 	_focus_valid = false
 
 
@@ -98,17 +99,19 @@ func _move_camera(target_pos: Vector2, delta: float) -> void:
 	# удара «замирает» со сдвигом, а потом камера мягко возвращается.
 	_kick = _kick.lerp(Vector2.ZERO, 1.0 - exp(-16.0 * delta))
 
-	var desired := _camera_pos + shake_vec + _kick
-	var on_grid := desired.round()
-	camera.global_position = on_grid
-	_subpixel_offset = on_grid - desired
+	# Отставание камеры от героя округляем отдельно: иначе герой и камера перешагивают
+	# на соседний пиксель в разные кадры, и герой дрожит на один пиксель экрана.
+	var lag := _camera_pos + shake_vec + _kick - target_pos
+	camera.global_position = _to_screen_grid(target_pos) + _to_screen_grid(lag)
 
 
-# Пиксель-перфект вывод: один пиксель мира = ровно N пикселей экрана (N целое).
-# Раньше масштаб был дробным (на 1280×720 — 2.67), и «толстые/тонкие» пиксели
-# ползли по картинке при каждом сдвиге камеры: это и было размытие при ходьбе.
-# Теперь N выбирается так, чтобы видимая область была ближе всего к resolution
-# (480×270), а SubViewport подгоняется под окно (+2 пикселя запаса на субпиксельный сдвиг).
+## Ближайшая точка мира, которая попадает ровно в пиксель экрана: пол и стены остаются чёткими.
+func _to_screen_grid(pos: Vector2) -> Vector2:
+	return (pos * float(_pixel_scale)).round() / float(_pixel_scale)
+
+
+## Масштаб — целое число, чтобы видимая область была ближе всего к resolution (480×270):
+## при дробном пиксели выходят разной толщины и ползут при каждом сдвиге камеры.
 ## Возвращает прямоугольник картинки на экране: по нему HUD ставит полоски над врагами.
 func fit_to_window() -> Rect2:
 	var logical := get_viewport().get_visible_rect().size
@@ -118,16 +121,14 @@ func fit_to_window() -> Rect2:
 	# canvas_items-стретч корня: логические единицы UI → реальные пиксели окна.
 	var ui_scale := real.x / logical.x
 
-	var n := maxi(1, roundi(minf(real.x / float(resolution.x), real.y / float(resolution.y))))
-	var vp_size := Vector2i(ceili(real.x / float(n)) + 2, ceili(real.y / float(n)) + 2)
+	_pixel_scale = maxi(1, roundi(minf(real.x / float(resolution.x), real.y / float(resolution.y))))
+	# Чётное число пикселей мира: тогда центр камеры не попадает между пикселями экрана.
+	var half := Vector2i((real / float(_pixel_scale * 2)).ceil())
+	var vp_size := half * 2 * _pixel_scale
 	if viewport.size != vp_size:
 		viewport.size = vp_size
+	camera.zoom = Vector2.ONE * float(_pixel_scale)
 
-	var tex_real := Vector2(vp_size * n)
-	var base_real := ((real - tex_real) * 0.5).floor()
-	# Субпиксельный остаток камеры — только целыми экранными пикселями:
-	# движение остаётся плавным (шаг 1/N пикселя мира), а сетка пикселей ровной.
-	var off_real := (_subpixel_offset * float(n)).round()
-	_display_rect.position = (base_real + off_real) / ui_scale
-	_display_rect.size = tex_real / ui_scale
+	_display_rect.position = ((real - Vector2(vp_size)) * 0.5).floor() / ui_scale
+	_display_rect.size = Vector2(vp_size) / ui_scale
 	return Rect2(_display_rect.position, _display_rect.size)

@@ -88,7 +88,7 @@ Skill trees live in `combat/skill_trees_2d.gd` (4 tiers per Soul). **Passives ar
 | **Mage** | **Sorcerer** | Medium* | `2` | `×0.6` | Deflect only | Frost Staff *(ranged bolts)* / Rune Blade *(3rd-hit AoE burst)* | *Blink*, *Projectile Reflect*, **Shatter Ice** *(burst Frostbitten Posture)* |
 | **Mage** | **Pyromancer** | Medium* | `2` | `×0.6` | Deflect only | Cinder Gauntlet *(fast Burn)* / Ember Staff *(ranged fireballs)* | *Blink*, *Projectile Reflect*, **Detonation** *(burning kills explode)* |
 
-*\*Mage styles currently use medium defensive profiles while dedicated Focus-barrier and blink-counter mechanics are in development. Cross-soul **Relics (`E`)** are testable in the sandbox and scheduled post-1.0.*
+*\*Mage styles currently use medium defensive profiles while dedicated Focus-barrier and blink-counter mechanics are in development. Cross-soul **Relics (`E`)** are still in the code but have been cut from the design and will be removed.*
 
 ### 4. Status Effects, Adaptive Shadow Duel & Tactical Enemies
 - **5 Universal Status Effects**: *Bleed* (burst HP), *Frostbite* (slow + `+30%` Posture taken), *Poison* (DoT + slower dodge recharge), *Burn* (DoT + halts Posture recovery; rolling cuts duration), and *Stun* (`0.9s`). Buildup `0–100`, with `35%` bleeding through guard.

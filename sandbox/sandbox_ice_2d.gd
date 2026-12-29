@@ -23,4 +23,4 @@ func _draw() -> void:
 		IsoMath.grid_to_iso(s, s), IsoMath.grid_to_iso(-s, s), IsoMath.grid_to_iso(-s, -s),
 	])
 	draw_colored_polygon(shore.slice(0, 4), Color(0.26, 0.48, 0.62))
-	draw_polyline(shore, Color(0.66, 0.88, 0.98))
+	draw_polyline(shore, Color(0.66, 0.88, 0.98), 1.0)

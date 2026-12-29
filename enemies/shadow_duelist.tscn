@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://enemies/shadow_telegraph_2d.gd" id="3"]
 [ext_resource type="Texture2D" path="res://assets/sprites_2d/light_radial_dither.png" id="4"]
 
+[ext_resource type="Script" path="res://visuals/pixel_group_2d.gd" id="pixels"]
+
 [sub_resource type="CircleShape2D" id="shape"]
 radius = 7.0
 
@@ -29,8 +31,11 @@ body_asset = "hero_warrior"
 is_enemy_body = true
 default_weapon = "north_sword"
 
-[node name="Telegraph" type="Node2D" parent="."]
+[node name="TelegraphPixels" type="CanvasGroup" parent="."]
 z_index = -1
+script = ExtResource("pixels")
+
+[node name="Telegraph" type="Node2D" parent="TelegraphPixels"]
 script = ExtResource("3")
 
 [node name="Glow" type="PointLight2D" parent="."]

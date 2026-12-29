@@ -1,22 +1,15 @@
 class_name DodgeGhost2D
 extends Node2D
 ## Идеальное уклонение: силуэт героя остаётся там, где его ждал удар, и зелёный след тянется
-## к герою. Обычный перекат этого не даёт. Стоит на месте, хотя висит на герое; удаляется сам.
+## к герою. Обычный перекат этого не даёт. Место ставит PlaceholderRig2D; удаляется сам.
 
 const DURATION := 0.45
 
 var hero: Node2D
-var from: Vector2 = Vector2.ZERO  # Где герой нажал Рывок, в мире.
 var body_radius: float = 7.0
 var body_height: float = 30.0
 var color: Color = Color.WHITE
 var _t: float = 0.0
-
-
-func _ready() -> void:
-	top_level = true
-	global_position = from
-	reset_physics_interpolation()
 
 
 func _process(delta: float) -> void:

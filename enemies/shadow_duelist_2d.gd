@@ -56,7 +56,7 @@ var _evade_dir: Vector2 = Vector2.ZERO
 var _active_time: float = 0.18
 var _windup_total: float = 0.4
 var _windup_elapsed: float = 0.0
-@onready var _telegraph: ShadowTelegraph2D = $Telegraph
+@onready var _telegraph: ShadowTelegraph2D = $TelegraphPixels/Telegraph
 
 
 # ------------------------------------------------------------------ настройка

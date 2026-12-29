@@ -12,6 +12,7 @@ extends Node2D
 @export var default_offhand: String = ""
 
 const SPRITE_DIR := "res://assets/sprites_2d/"
+const PIXEL_SHADER := preload("res://visuals/pixel_sprite.gdshader")
 const FOOT_MARGIN := 6.0
 
 ## На какой высоте над ногами HUD ставит полоски врага.
@@ -55,6 +56,9 @@ var _show_offhand: bool = true
 
 var _rng := RandomNumberGenerator.new()
 
+# Повороты и растяжения спрайтов остаются крупнопиксельными. Материал общий на все риги.
+static var _pixel_material: ShaderMaterial
+
 
 func _ready() -> void:
 	if body_asset != "" and body_sprite == null:
@@ -66,6 +70,9 @@ func _ready() -> void:
 func setup(asset_name: String, is_enemy: bool = false, default_weapon: String = "", default_offhand: String = "") -> void:
 	body_asset = asset_name
 	_rng.randomize()
+	if _pixel_material == null:
+		_pixel_material = ShaderMaterial.new()
+		_pixel_material.shader = PIXEL_SHADER
 	_meta = _load_meta(asset_name)
 	_weapons_meta = _load_meta("weapons")
 	_vfx_meta = _load_meta("vfx_slashes")
@@ -85,6 +92,7 @@ func setup(asset_name: String, is_enemy: bool = false, default_weapon: String = 
 	body_sprite.centered = true
 	var fh := float(_meta.get("frame_h", 48))
 	body_sprite.position = Vector2(0.0, -(fh * 0.5 - _foot_margin()))
+	body_sprite.material = _pixel_material
 	add_child(body_sprite)
 
 	weapon_sprite = Sprite2D.new()
@@ -96,6 +104,7 @@ func setup(asset_name: String, is_enemy: bool = false, default_weapon: String = 
 	weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	weapon_sprite.region_enabled = true
 	weapon_sprite.centered = false
+	weapon_sprite.material = _pixel_material
 	add_child(weapon_sprite)
 
 	offhand_sprite = Sprite2D.new()
@@ -105,6 +114,7 @@ func setup(asset_name: String, is_enemy: bool = false, default_weapon: String = 
 	offhand_sprite.region_enabled = true
 	offhand_sprite.centered = false
 	offhand_sprite.visible = not is_enemy
+	offhand_sprite.material = _pixel_material
 	add_child(offhand_sprite)
 
 	slash_sprite = Sprite2D.new()
@@ -115,6 +125,7 @@ func setup(asset_name: String, is_enemy: bool = false, default_weapon: String = 
 	slash_sprite.centered = true
 	slash_sprite.visible = false
 	slash_sprite.z_index = 4
+	slash_sprite.material = _pixel_material
 	add_child(slash_sprite)
 
 	if default_weapon != "":
@@ -166,6 +177,7 @@ func set_paperdoll_layer(slot_name: String, asset_name: String, z_offset: int = 
 	var fh := float(meta.get("frame_h", _meta.get("frame_h", 48)))
 	spr.position = Vector2(0.0, -(fh * 0.5 - FOOT_MARGIN))
 	spr.z_index = z_offset
+	spr.material = _pixel_material
 	add_child(spr)
 	if body_sprite != null and is_instance_valid(body_sprite):
 		move_child(spr, mini(get_child_count() - 1, body_sprite.get_index() + 1))
@@ -488,7 +500,7 @@ func play_slash(slash_tag: String, aim_dir: Vector2, tint: Color = Color.WHITE) 
 	_slash_dur = 0.24 if slash_tag == "slash_axe" else 0.20
 	_slash_active = true
 	var dir_n := IsoMath.iso_dir_normalized(aim_dir)
-	slash_sprite.position = Vector2(0.0, -14.0) + dir_n * 14.0
+	slash_sprite.position = (Vector2(0.0, -14.0) + dir_n * 14.0).round()
 	slash_sprite.rotation = atan2(aim_dir.y, aim_dir.x)
 	slash_sprite.modulate = tint
 	slash_sprite.visible = true
@@ -566,7 +578,7 @@ func spawn_shockwave_ring(col: Color, max_radius: float = 52.0, duration: float 
 	ring.duration = duration
 	ring.position = Vector2(0.0, -4.0)
 	ring.z_index = 5
-	add_child(ring)
+	add_child(PixelGroup2D.wrap(ring))
 
 
 func spawn_perfect_dodge_vfx() -> void:
@@ -608,7 +620,7 @@ func spawn_perilous_warning(duration: float = 0.48) -> void:
 	rune.duration = duration
 	rune.position = Vector2(0.0, -(fh + 4.0))
 	rune.z_index = 8
-	add_child(rune)
+	add_child(PixelGroup2D.wrap(rune))
 
 
 func spawn_hit_burst(color: Color = Color(0.75, 0.14, 0.16), count: int = 10) -> void:

@@ -6,6 +6,8 @@
 | :--- | :--- |
 | Правила, цифры и что уже есть в коде | [RULES.md](RULES.md) — при расхождении прав он |
 | Как устроен код, где что лежит | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| **Дела до следующего созвона, срочные исправления** | [NEXT_CALL.md](NEXT_CALL.md) |
+| Классы и стили: новая концепция | [09_Classes_and_Styles.md](09_Classes_and_Styles.md) |
 | Что менялось | [CHANGELOG.md](CHANGELOG.md) |
 | Идеи и «почему» | [00_GDD_Overview.md](00_GDD_Overview.md) и остальные `docs/0*` |
 | Найденные ошибки | [`_refs/review/bugs.md`](../_refs/review/bugs.md) |

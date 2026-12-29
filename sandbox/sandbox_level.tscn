@@ -10,25 +10,24 @@
 [ext_resource type="Script" path="res://sandbox/sandbox_floor_2d.gd" id="floor"]
 [ext_resource type="PackedScene" path="res://sandbox/sandbox_block.tscn" id="block"]
 [ext_resource type="Script" path="res://sandbox/sandbox_ice_2d.gd" id="ice"]
-
-[sub_resource type="CanvasItemMaterial" id="unlit"]
-light_mode = 1
+[ext_resource type="Script" path="res://visuals/pixel_group_2d.gd" id="pixels"]
 
 [node name="SandboxLevel" type="Node2D"]
 texture_filter = 1
 script = ExtResource("1")
 
-[node name="Floor" type="Node2D" parent="."]
+[node name="Ground" type="CanvasGroup" parent="."]
 z_index = -10
-material = SubResource("unlit")
+script = ExtResource("pixels")
+unlit = true
+
+[node name="Floor" type="Node2D" parent="Ground"]
 script = ExtResource("floor")
 half_size = 40
 
 [node name="Markers" type="Node2D" parent="."]
 
-[node name="Ice" type="Node2D" parent="."]
-z_index = -9
-material = SubResource("unlit")
+[node name="Ice" type="Node2D" parent="Ground"]
 position = Vector2(-480, 240)
 script = ExtResource("ice")
 

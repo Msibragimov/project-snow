@@ -481,7 +481,7 @@ func _show_sprites(actor: Node2D) -> void:
 
 ## У Тени в игре своя разметка удара. Рядом с фигурами она была бы второй шкалой.
 func _show_shadow_telegraph(actor: Node2D, shown: bool) -> void:
-	var telegraph := actor.get_node_or_null("Telegraph") as Node2D
+	var telegraph := actor.get_node_or_null("TelegraphPixels") as Node2D
 	if telegraph != null:
 		telegraph.visible = shown
 

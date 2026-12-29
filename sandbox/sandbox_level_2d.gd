@@ -3,8 +3,8 @@ extends Arena2D
 ## Пустая площадка для механик. Герой, враги, пол и блоки-укрытия — обычные узлы
 ## в sandbox/sandbox_level.tscn: двигай, копируй и удаляй их прямо в сцене.
 
-@onready var _floor: SandboxFloor2D = $Floor
-@onready var _ice: SandboxIce2D = $Ice
+@onready var _floor: SandboxFloor2D = $Ground/Floor
+@onready var _ice: SandboxIce2D = $Ground/Ice
 
 var _blocked_cells: Array[Vector2i] = []
 

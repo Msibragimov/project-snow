@@ -66,6 +66,7 @@ var _is_exposed: bool = false  # Враг открыт для контратак
 var _reward_label: Label  # «+1 рывок» под героем.
 var _label: Label
 var _ground: Node2D
+var _figure: Node2D
 
 
 func _enter_tree() -> void:
@@ -101,20 +102,21 @@ func _shout_out(text: String, color: Color) -> void:
 func _spawn_parry_wave(toward: Vector2) -> void:
 	var wave := ParryWave2D.new()
 	wave.toward = toward if toward.length_squared() > 0.0001 else _facing
-	wave.use_parent_material = true
 	wave.z_index = -1
-	add_child(wave)
+	add_child(PixelGroup2D.wrap(wave, true))
 
 
 func _spawn_dodge_ghost(from: Vector2) -> void:
 	var ghost := DodgeGhost2D.new()
 	ghost.hero = get_parent() as Node2D
-	ghost.from = from
 	ghost.body_radius = body_radius
 	ghost.body_height = body_height
 	ghost.color = COL_DODGE
-	ghost.material = material  # Стоит в мире отдельно, материал родителя сам не берёт.
-	add_child(ghost)
+	var group := PixelGroup2D.wrap(ghost, true)
+	group.top_level = true  # Стоит на месте, хотя висит на герое.
+	add_child(group)
+	group.global_position = from
+	group.reset_physics_interpolation()
 
 
 func _mark_missed(enemy: EnemyBase2D, from: Vector2) -> void:
@@ -156,9 +158,11 @@ func setup(asset_name: String, is_enemy: bool = false, _weapon: String = "", _of
 	# Зона удара лежит на земле, под фигурами.
 	_ground = Node2D.new()
 	_ground.z_index = -2
-	_ground.use_parent_material = true
 	_ground.draw.connect(_draw_ground)
-	add_child(_ground)
+	add_child(PixelGroup2D.wrap(_ground, true))
+	_figure = Node2D.new()
+	_figure.draw.connect(_draw_figure)
+	add_child(PixelGroup2D.wrap(_figure, true))
 	_label = Label.new()
 	_label.use_parent_material = true
 	_label.z_index = 7
@@ -213,8 +217,8 @@ func set_pose(anim_base: String, facing: Vector2, normalized_progress: float = -
 	elif _label != null:
 		_label.text = _action_label()
 		_label.modulate = COL_CALM_TEXT if _is_calm() else _action_color().lerp(Color.WHITE, 0.25)
-	queue_redraw()
 	if _ground != null:
+		_figure.queue_redraw()
 		_ground.queue_redraw()
 
 
@@ -324,7 +328,7 @@ func _strike_color() -> Color:
 	return COL_STRIKE if _is_striking() else COL_WINDUP
 
 
-func _draw() -> void:
+func _draw_figure() -> void:
 	var col := Color.WHITE if _flash > 0.0 else _action_color()
 	var h := body_height
 	if _pose == "death":
@@ -340,12 +344,12 @@ func _draw() -> void:
 	# Столбик: низ, стенка, крышка.
 	var r := body_radius
 	if _is_exposed:  # Белое — «жми сейчас», как и контур зоны.
-		draw_colored_polygon(_ellipse(Vector2.ZERO, r + 2.0), Color.WHITE)
-		draw_rect(Rect2(-r - 2.0, -h, r * 2.0 + 4.0, h), Color.WHITE)
-		draw_colored_polygon(_ellipse(Vector2(0.0, -h), r + 2.0), Color.WHITE)
-	draw_colored_polygon(_ellipse(Vector2.ZERO, r), col.darkened(0.45))
-	draw_rect(Rect2(-r, -h, r * 2.0, h), col.darkened(0.22))
-	draw_colored_polygon(_ellipse(Vector2(0.0, -h), r), col)
+		_figure.draw_colored_polygon(_ellipse(Vector2.ZERO, r + 2.0), Color.WHITE)
+		_figure.draw_rect(Rect2(-r - 2.0, -h, r * 2.0 + 4.0, h), Color.WHITE)
+		_figure.draw_colored_polygon(_ellipse(Vector2(0.0, -h), r + 2.0), Color.WHITE)
+	_figure.draw_colored_polygon(_ellipse(Vector2.ZERO, r), col.darkened(0.45))
+	_figure.draw_rect(Rect2(-r, -h, r * 2.0, h), col.darkened(0.22))
+	_figure.draw_colored_polygon(_ellipse(Vector2(0.0, -h), r), col)
 	if in_front:
 		_draw_weapon(dir, h)
 
@@ -360,19 +364,19 @@ func _draw_weapon(dir: Vector2, h: float) -> void:
 		var side := IsoMath.iso_side(dir) * (body_radius + 2.0)
 		var up := Vector2(0.0, -h * 0.32)
 		var plate := PackedVector2Array([center - side - up, center + side - up, center + side + up, center - side + up])
-		draw_colored_polygon(plate, Color(COL_BLOCK, 0.85))
+		_figure.draw_colored_polygon(plate, Color(COL_BLOCK, 0.85))
 		plate.append(plate[0])
-		draw_polyline(plate, Color.WHITE)
+		_figure.draw_polyline(plate, Color.WHITE, 1.0)
 	elif _is_winding_up():
 		var hand := chest - dir * body_radius
-		draw_line(hand, hand - dir * 7.0 + Vector2(0.0, -h * 0.65), Color.WHITE, 3.0)
+		_figure.draw_line(hand, hand - dir * 7.0 + Vector2(0.0, -h * 0.65), Color.WHITE, 3.0)
 	elif _is_striking():
-		draw_line(chest + dir * body_radius, chest + dir * (body_radius + 20.0), Color.WHITE, 3.0)
+		_figure.draw_line(chest + dir * body_radius, chest + dir * (body_radius + 20.0), Color.WHITE, 3.0)
 	else:
 		var tip := chest + dir * (body_radius + 7.0)
 		var side := dir.orthogonal() * 3.0
-		draw_line(chest, tip, Color.WHITE, 2.0)
-		draw_colored_polygon(PackedVector2Array([tip + dir * 4.0, tip + side, tip - side]), Color.WHITE)
+		_figure.draw_line(chest, tip, Color.WHITE, 2.0)
+		_figure.draw_colored_polygon(PackedVector2Array([tip + dir * 4.0, tip + side, tip - side]), Color.WHITE)
 
 
 # ------------------------------------------------------------------ зона удара на земле
@@ -402,7 +406,7 @@ func _draw_ground() -> void:
 	# Белый контур: нажатый сейчас блок станет парированием, а Рывок — идеальным уклонением.
 	var parry_now := is_threat and (striking or float(_strike.get("time_left", 1.0)) <= DefenseProfiles2D.PARRY_WINDOW_SEC)
 	zone.append(zone[0])
-	_ground.draw_polyline(zone, Color.WHITE if parry_now else Color(col, 0.9 if is_threat else 0.5), 2.0 if parry_now else -1.0)
+	_ground.draw_polyline(zone, Color.WHITE if parry_now else Color(col, 0.9 if is_threat else 0.5), 2.0 if parry_now else 1.0)
 
 
 ## Граница зоны, в которой удар засчитается. part — заполненная доля: 1 = вся зона.

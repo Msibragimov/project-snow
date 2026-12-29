@@ -146,7 +146,6 @@ func _process(delta: float) -> void:
 
 	# Замедление от ударов не касается музыки и отсчёта дуэли.
 	var real_delta := delta / maxf(Engine.time_scale, 0.001)
-	var screen_rect := screen.fit_to_window()
 	var fighting := is_in_combat()
 	var max_focus := maxf(player.cores.max_focus, 1.0)
 	_music.update_music(real_delta, fighting and not paused, player.cores.focus / max_focus, player.cores.focus_core / max_focus)
@@ -161,6 +160,7 @@ func _process(delta: float) -> void:
 		if player.in_ice_water:
 			player.apply_environment_frost(delta)
 		screen.update_camera(delta, _camera_focus())
+	var screen_rect := screen.fit_to_window()
 
 	hud.update_state(
 		delta, player, all_enemies(), screen.camera, screen.viewport.size, screen_rect,
