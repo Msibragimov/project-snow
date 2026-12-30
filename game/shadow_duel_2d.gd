@@ -31,6 +31,8 @@ var _training_style: String = ""
 var _return_pos: Vector2 = Vector2.ZERO
 var _gold: int = 0
 var _belt_snapshot: Dictionary = {}
+var _summon_charges_snapshot: int = -1
+var _duel_summons: Array = []
 var _pending: String = ""  # "start" / "win" / "lose"
 var _pending_timer: float = 0.0
 var _twilight: CanvasModulate = null
@@ -50,6 +52,20 @@ func setup() -> void:
 ## Дуэль идёт или вот-вот начнётся / закончится.
 func is_busy() -> bool:
 	return is_active or _pending != ""
+
+
+## Переходная пауза перед входом в астрал или выходом из него (в этот момент призывать нельзя).
+func is_transitioning() -> bool:
+	return _pending != ""
+
+
+## Призванный во время дуэли страж удерживается внутри эллипса астрала.
+func track_summon(soldier: SoulSoldier2D) -> void:
+	if not is_active or _astral == null or not is_instance_valid(_astral) or soldier == null or not is_instance_valid(soldier):
+		return
+	_astral.track(soldier)
+	if _origin == "training" and not _duel_summons.has(soldier):
+		_duel_summons.append(soldier)
 
 
 func on_player_died() -> void:
@@ -101,6 +117,9 @@ func _start_duel() -> void:
 	if game.hud.is_bonfire_open():
 		game.hud.close_bonfire_menu()
 
+	_duel_summons.clear()
+	_summon_charges_snapshot = game.summon_charges_remaining if _origin == "training" else -1
+
 	memory.decay()
 	memory.duels += 1
 	var profile := memory.get_profile()
@@ -141,6 +160,12 @@ func _start_duel() -> void:
 	_astral.track(game.player)
 	_astral.track(shadow)
 	game.player.lock_on_target = shadow
+	# В Медитации уже поднятых у Костра стражей переносим в астрал вместе с героем.
+	if _origin == "meditation":
+		game.teleport_summons_to_hero(true)
+		for s in game.summons:
+			if s is SoulSoldier2D and is_instance_valid(s):
+				_astral.track(s as SoulSoldier2D)
 
 	if _twilight != null:
 		_twilight.color = ASTRAL_MODULATE
@@ -167,6 +192,9 @@ func _close_astral() -> void:
 	is_active = false
 	_pending = ""
 	game.stop_fight()  # Снаряды Тени не летят дальше в мир.
+	if _origin == "training" and not _duel_summons.is_empty():
+		game.dismiss_summon_list(_duel_summons.duplicate())
+	_duel_summons.clear()
 	if shadow != null:
 		shadow_leaving.emit(shadow)
 		shadow.queue_free()
@@ -195,6 +223,9 @@ func _finish_duel(won: bool) -> void:
 	if _origin == "training":
 		game.player.restore_with_clarity(_return_pos)
 		_restore_belt(_belt_snapshot)
+		if _summon_charges_snapshot >= 0:
+			game.summon_charges_remaining = _summon_charges_snapshot
+			_summon_charges_snapshot = -1
 		game.player.lock_combat_input(0.35)
 		game.screen.snap_camera_to(_return_pos)
 		game.hud.show_toast("Пробная дуэль: %s" % ("победа" if won else "Тень сильнее"), Color(0.80, 0.68, 1.0), 3.0)
@@ -213,6 +244,8 @@ func _finish_duel(won: bool) -> void:
 			game.player.combat_event.emit(&"soul_returned", {})
 		else:
 			game.player.restore_with_clarity(game.arena.player_spawn_pos)
+		# Выжившие в астрале стражи возвращаются в мир рядом с героем (заряды остаются потраченными).
+		game.teleport_summons_to_hero()
 		_restore_belt(_belt_snapshot)
 		game.screen.snap_camera_to(game.player.global_position)
 		SfxSynth.play_sound("focus_ready", 0.03, -1.0)
@@ -234,6 +267,8 @@ func _finish_duel(won: bool) -> void:
 func abort() -> void:
 	if is_active or _pending != "" or _astral != null:
 		_close_astral()
+	_duel_summons.clear()
+	_summon_charges_snapshot = -1
 	_gold = 0
 
 

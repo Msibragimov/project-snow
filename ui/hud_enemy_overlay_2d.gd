@@ -229,7 +229,7 @@ func update_enemies(
 	for summon: SoulSoldier2D in SoulSoldier2D.get_active_summons():
 		if s_idx >= _summon_bars_pool.size():
 			break
-		if not summon.is_inside_tree():
+		if not summon.is_inside_tree() or summon.process_mode == Node.PROCESS_MODE_DISABLED:
 			continue
 		var s_hp := summon.hp
 		var s_max_hp := maxf(summon.max_hp, 1.0)

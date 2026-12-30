@@ -298,13 +298,11 @@ func _clear_projectiles() -> void:
 # ================================================================ призыв (Некромант)
 
 func _on_summon_soldiers_requested(max_count: int, _force_resummon: bool) -> void:
-	if duel.is_busy():
-		SfxSynth.play_sound("ui_click", 0.04, -5.0)
-		hud.show_toast("В дуэли с Тенью стражей призвать нельзя", Color(0.80, 0.68, 1.0), 2.2)
+	if duel.is_transitioning():
 		return
 	_prune_summons()
 	var cap := mini(max_count, MAX_SUMMON_CHARGES)
-	var room := cap - summons.size()
+	var room := cap - _active_area_summons_count()
 	if room <= 0:
 		return
 	if summon_charges_remaining <= 0:
@@ -314,7 +312,7 @@ func _on_summon_soldiers_requested(max_count: int, _force_resummon: bool) -> voi
 	var to_spawn := mini(room, summon_charges_remaining)
 	var used_slots: Array[int] = []
 	for s in summons:
-		if s is SoulSoldier2D and is_instance_valid(s):
+		if s is SoulSoldier2D and is_instance_valid(s) and (s as Node).process_mode != Node.PROCESS_MODE_DISABLED:
 			used_slots.append((s as SoulSoldier2D).slot_index)
 	var spawned := 0
 	for slot in range(cap):
@@ -330,11 +328,20 @@ func _on_summon_soldiers_requested(max_count: int, _force_resummon: bool) -> voi
 		arena.y_sort_root.add_child(soldier)
 		soldier.soldier_died.connect(_on_summon_died)
 		summons.append(soldier)
+		duel.track_summon(soldier)
 		_on_summon_spawned(soldier)
 		spawned += 1
 	summon_charges_remaining = maxi(0, summon_charges_remaining - spawned)
 	if spawned > 0:
-		hud.show_toast("Подняты стражи душ (%d/%d)" % [summons.size(), MAX_SUMMON_CHARGES], Color(0.74, 0.92, 1.0), 2.2)
+		hud.show_toast("Подняты стражи душ (%d/%d)" % [_active_area_summons_count(), MAX_SUMMON_CHARGES], Color(0.74, 0.92, 1.0), 2.2)
+
+
+func _active_area_summons_count() -> int:
+	var count := 0
+	for s in summons:
+		if s is SoulSoldier2D and is_instance_valid(s) and (s as Node).process_mode != Node.PROCESS_MODE_DISABLED:
+			count += 1
+	return count
 
 
 func _summon_spot_near_hero(slot: int) -> Vector2:
@@ -355,14 +362,29 @@ func _summon_spot_near_hero(slot: int) -> Vector2:
 	return player.global_position
 
 
-func _teleport_summons_to_hero() -> void:
+func teleport_summons_to_hero(unfreeze: bool = false) -> void:
 	_prune_summons()
 	for s in summons:
 		if s is SoulSoldier2D and is_instance_valid(s):
 			var soldier := s as SoulSoldier2D
+			if unfreeze:
+				soldier.process_mode = Node.PROCESS_MODE_INHERIT
+			if soldier.process_mode == Node.PROCESS_MODE_DISABLED:
+				continue
 			soldier.global_position = _summon_spot_near_hero(soldier.slot_index)
 			soldier.velocity = Vector2.ZERO
 			soldier.reset_physics_interpolation()
+
+
+func dismiss_summon_list(list: Array) -> void:
+	for s in list:
+		summons.erase(s)
+		if s != null and is_instance_valid(s):
+			if s.has_method("dismiss_silently"):
+				s.call("dismiss_silently")
+			elif s is Node:
+				(s as Node).queue_free()
+	_prune_summons()
 
 
 func _on_summon_spawned(_soldier: SoulSoldier2D) -> void:
@@ -525,7 +547,7 @@ func _execute_interact(nearest: Dictionary, fighting: bool) -> void:
 				player.global_position = arena.boss_entry_inside_pos
 				player.reset_physics_interpolation()
 				arena.set_fog_gate_locked(true)
-				_teleport_summons_to_hero()
+				teleport_summons_to_hero()
 				SfxSynth.play_sound("bonfire_rest", 0.05, -4.0)
 				hud.show_toast("Двор Вечного Пепла — Страж Пепла", Color(0.96, 0.72, 0.36))
 		"rune_stone":

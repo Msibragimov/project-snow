@@ -482,6 +482,12 @@ func clear_summons() -> void:
 	super()
 
 
+func dismiss_summon_list(list: Array) -> void:
+	for s in list:
+		_free_stored_rig(s)
+	super(list)
+
+
 func _show_placeholder(actor: Node2D) -> void:
 	var old_v: Variant = actor.get("rig")
 	if old_v == null or not is_instance_valid(old_v) or not (old_v is SpriteRig2D) or old_v is PlaceholderRig2D:
