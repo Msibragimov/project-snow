@@ -427,55 +427,106 @@ func _on_shadow_leaving(shadow: ShadowDuelist2D) -> void:
 	_free_stored_rig(shadow)
 
 
-func _free_stored_rig(actor: Node2D) -> void:
-	if _stored_rigs.has(actor):
-		(_stored_rigs[actor] as Node).free()
-		_stored_rigs.erase(actor)
+func _free_stored_rig(actor: Variant) -> void:
+	if actor == null or not _stored_rigs.has(actor):
+		return
+	var stored: Variant = _stored_rigs[actor]
+	_stored_rigs.erase(actor)
+	if stored != null and is_instance_valid(stored):
+		var n := stored as Node
+		if n.get_parent() == null:
+			n.free()
+		else:
+			n.queue_free()
+
+
+func _prune_stored_rigs() -> void:
+	var stale: Array = []
+	for key: Variant in _stored_rigs.keys():
+		if key == null or not is_instance_valid(key):
+			stale.append(key)
+	for key in stale:
+		_free_stored_rig(key)
 
 
 ## Единственное место, где механика встречается с графикой: меняем rig, больше ничего.
 func _apply_graphics() -> void:
+	_prune_summons()
+	_prune_stored_rigs()
 	var actors: Array[Node2D] = [player]
 	actors.append_array(all_enemies())
+	for s in summons:
+		if s is Node2D and is_instance_valid(s):
+			actors.append(s as Node2D)
 	for actor in actors:
+		if actor == null or not is_instance_valid(actor) or actor.is_queued_for_deletion():
+			continue
 		if use_placeholders:
 			_show_placeholder(actor)
 		else:
 			_show_sprites(actor)
 
 
+func _on_summon_spawned(_soldier: SoulSoldier2D) -> void:
+	_apply_graphics()
+
+
+func _on_summon_died(soldier: SoulSoldier2D) -> void:
+	_free_stored_rig(soldier)
+	super(soldier)
+
+
+func clear_summons() -> void:
+	for s in summons:
+		_free_stored_rig(s)
+	super()
+
+
 func _show_placeholder(actor: Node2D) -> void:
-	var old := actor.get("rig") as SpriteRig2D
-	if old == null or old is PlaceholderRig2D:
+	var old_v: Variant = actor.get("rig")
+	if old_v == null or not is_instance_valid(old_v) or not (old_v is SpriteRig2D) or old_v is PlaceholderRig2D:
 		return
+	var old := old_v as SpriteRig2D
 	var ph := PlaceholderRig2D.new()
 	ph.name = "PlaceholderRig"
 	ph.body_height = BOSS_HEIGHT if actor is EnemyKnight2D else HERO_HEIGHT
 	ph.body_radius = 9.0 if actor is EnemyKnight2D else 7.0
-	ph.setup(old.body_asset, not (actor is Player2D))
+	ph.is_ally_body = actor is SoulSoldier2D
+	ph.setup(old.body_asset, not (actor is Player2D) and not (actor is SoulSoldier2D))
+	ph.set_class_tint(old.class_tint)
 	ph.set_pose("idle", old._facing)
 	actor.remove_child(old)
 	_stored_rigs[actor] = old
 	_show_shadow_telegraph(actor, false)
 	actor.add_child(ph)
 	actor.set("rig", ph)
+	if actor is SoulSoldier2D:
+		(actor as SoulSoldier2D).apply_soul_visuals()
 
 
 func _show_sprites(actor: Node2D) -> void:
 	if not _stored_rigs.has(actor):
 		return
-	var ph := actor.get("rig") as PlaceholderRig2D
-	var old := _stored_rigs[actor] as SpriteRig2D
+	var ph_v: Variant = actor.get("rig")
+	var old_v: Variant = _stored_rigs[actor]
 	_stored_rigs.erase(actor)
+	if old_v == null or not is_instance_valid(old_v) or not (old_v is SpriteRig2D):
+		return
+	var old := old_v as SpriteRig2D
 	_show_shadow_telegraph(actor, true)
 	actor.add_child(old)
 	actor.set("rig", old)
-	if ph != null:
+	if ph_v != null and is_instance_valid(ph_v) and ph_v is PlaceholderRig2D:
+		var ph := ph_v as PlaceholderRig2D
 		# Оружие и класс могли смениться, пока спрайты были сняты.
 		if actor is Player2D:
 			old.equip_weapon(ph._weapon_tag if ph._weapon_tag != "" else old._weapon_tag, ph._offhand_tag)
 			old.set_class_tint(ph.class_tint)
+		elif actor is SoulSoldier2D:
+			(actor as SoulSoldier2D).apply_soul_visuals()
 		old.set_pose("idle", ph._facing)
+		if ph.get_parent() == actor:
+			actor.remove_child(ph)
 		ph.queue_free()
 
 

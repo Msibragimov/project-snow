@@ -127,6 +127,8 @@ func handle_input() -> void:
 		if target == null:
 			target = _best_initial_target(LOCK_RANGE)
 			_lock_acquired_this_press = true
+			if target != null:
+				player.focus_command_issued.emit(target)
 		else:
 			_lock_acquired_this_press = false
 
@@ -142,15 +144,36 @@ func handle_input() -> void:
 			if Input.is_action_just_pressed("move_down"):
 				switch_dir.y += 1.0
 			if switch_dir.length_squared() > 0.01:
-				_switch_target(switch_dir)
+				if _switch_target(switch_dir):
+					player.focus_command_issued.emit(target)
 				_lock_switched_this_hold = true
 				_target_switch_cd = TARGET_SWITCH_COOLDOWN_SEC
 
 	if Input.is_action_just_released("lock_on"):
 		if target != null and not _lock_acquired_this_press and not _lock_switched_this_hold:
 			target = null
+			player.focus_command_issued.emit(null)
 		_lock_acquired_this_press = false
 		_lock_switched_this_hold = false
+
+
+## Фокус по Caps Lock: фиксирует цель (или переключает по направлению WASD / снимает) и командует стражам.
+func trigger_focus_capslock() -> void:
+	if target == null or not is_instance_valid(target) or bool(target.call("is_dead")):
+		target = _best_initial_target(320.0)
+		if target == null:
+			target = nearest_enemy(440.0)
+		if target != null:
+			player.combat_event.emit(&"target_switched", {})
+		player.focus_command_issued.emit(target)
+		return
+	var move_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if move_dir.length_squared() > 0.05 and _switch_target(move_dir):
+		player.focus_command_issued.emit(target)
+		return
+	target = null
+	player.combat_event.emit(&"target_switched", {})
+	player.focus_command_issued.emit(null)
 
 
 func _frontal_soft_target(base_dir: Vector2, max_dist: float, half_angle_deg: float) -> Node2D:

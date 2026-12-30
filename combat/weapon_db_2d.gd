@@ -54,6 +54,13 @@ class WeaponDef:
 	var backstab_mult: float = 1.0
 	# Рунный Клинок: последний удар серии — рунный взрыв по кругу.
 	var finisher_aoe: bool = false
+	# Посох Маленькой Души: при применении поднимает до N союзных солдат из земли.
+	var summon_count: int = 0
+	# Проклятый Серп: снижает защиту цели (входящий урон × (1 + pct)) и вешает долгое отравление (% max HP за duration).
+	var defense_shred_pct: float = 0.0
+	var defense_shred_duration: float = 0.0
+	var slow_poison_max_hp_pct: float = 0.0
+	var slow_poison_duration: float = 0.0
 
 
 const WEAPON_IDS: Array[String] = [
@@ -63,6 +70,7 @@ const WEAPON_IDS: Array[String] = [
 	"katana", "naginata",
 	"frost_staff", "rune_blade",
 	"cinder_gauntlet", "ember_staff",
+	"small_soul_staff", "cursed_sickle",
 ]
 
 # Пока у оружия нет своего спрайта в weapons.json, SpriteRig2D рисует плейсхолдер.
@@ -78,6 +86,8 @@ const SPRITE_PLACEHOLDERS: Dictionary = {
 	"rune_blade": "north_sword",
 	"cinder_gauntlet": "stalker_dagger",
 	"ember_staff": "crossbow",
+	"small_soul_staff": "crossbow",
+	"cursed_sickle": "stalker_dagger",
 	"warden_shield": "north_shield",
 }
 
@@ -110,6 +120,10 @@ static func get_weapon(id: String) -> WeaponDef:
 			return _make_cinder_gauntlet()
 		"ember_staff":
 			return _make_ember_staff()
+		"small_soul_staff":
+			return _make_small_soul_staff()
+		"cursed_sickle":
+			return _make_cursed_sickle()
 	return _make_north_sword()
 
 
@@ -430,6 +444,63 @@ static func _make_ember_staff() -> WeaponDef:
 	w.status_id = "burn"
 	w.status_light = 16.0
 	w.status_heavy = 40.0
+	return w
+
+
+# ---------- Некромант ----------
+static func _make_small_soul_staff() -> WeaponDef:
+	var w := _base("small_soul_staff", "mage", "Посох Маленькой Души", "ПОСОХ ДУШ", "Зов Павших",
+		"ЛКМ — поднимает из земли до 2 бело-синих стражей (обновляются отдыхом у Костра). Caps Lock — атака по цели")
+	w.slash_tag = "skill_frost"
+	w.slash_tint = Color(0.68, 0.88, 1.0, 1.0)
+	w.reach_px = 42.0
+	w.combo_attacks = [
+		_atk("soul_staff_1", 12.0, 10.0, 0.040, 34.0, false, 0.16, 0.12, 0.20, 20.0),
+		_atk("soul_staff_2", 14.0, 12.0, 0.045, 38.0, false, 0.15, 0.12, 0.22, 24.0),
+	]
+	w.heavy_attack = _atk("soul_staff_heavy", 18.0, 18.0, 0.060, 48.0, true, 0.24, 0.14, 0.24, 16.0)
+	w.dash_attack = _atk("soul_staff_dash", 16.0, 14.0, 0.050, 46.0, false, 0.14, 0.13, 0.22, 105.0)
+	w.guard_counter = _atk("soul_staff_guard_counter", 18.0, 18.0, 0.055, 52.0, false, 0.12, 0.13, 0.22, 52.0)
+	w.dodge_counter_name = "Душевный Отпор"
+	w.parry_counter_name = "Отклик Праха"
+	w.dodge_counter = _atk("soul_staff_dodge_counter", 22.0, 24.0, 0.075, 58.0, true, 0.08, 0.14, 0.20, 150.0)
+	w.parry_counter = _atk("soul_staff_parry_counter", 22.0, 26.0, 0.075, 58.0, true, 0.09, 0.14, 0.22, 110.0)
+	w.counter_reach_px = 54.0
+	w.counter_focus_gain = 16.0
+	w.counter_stun = 8.0
+	w.counter_tint = Color(0.64, 0.86, 1.0, 1.0)
+	w.summon_count = 2
+	return w
+
+
+static func _make_cursed_sickle() -> WeaponDef:
+	var w := _base("cursed_sickle", "mage", "Проклятый Серп", "СЕРП", "Проклятье Плоти",
+		"Урон меча при быстром замахе и ударе. Снижает защиту врага на 10% и травит на 10% макс. ОЗ за 60с")
+	w.slash_tag = "slash_sword"
+	w.slash_tint = Color(0.32, 0.52, 0.96, 1.0)
+	w.reach_px = 44.0
+	# Урон на уровне Северного Меча (16/18/22/28, тяжёлый 32), но замах, удар и выход заметно быстрее.
+	w.combo_attacks = [
+		_atk("cursed_sickle_1", 16.0, 10.0, 0.036, 32.0, false, 0.08, 0.08, 0.12, 48.0),
+		_atk("cursed_sickle_2", 18.0, 12.0, 0.038, 36.0, false, 0.08, 0.08, 0.12, 52.0),
+		_atk("cursed_sickle_3", 22.0, 14.0, 0.045, 44.0, false, 0.10, 0.09, 0.15, 60.0),
+		_atk("cursed_sickle_4", 28.0, 20.0, 0.058, 56.0, false, 0.12, 0.10, 0.19, 66.0),
+	]
+	w.heavy_attack = _atk("cursed_sickle_heavy", 32.0, 30.0, 0.065, 66.0, true, 0.16, 0.10, 0.20, 82.0)
+	w.dash_attack = _atk("cursed_sickle_dash", 24.0, 16.0, 0.048, 50.0, false, 0.09, 0.10, 0.16, 124.0)
+	w.guard_counter = _atk("cursed_sickle_guard_counter", 26.0, 24.0, 0.055, 58.0, true, 0.09, 0.10, 0.18, 68.0)
+	w.dodge_counter_name = "Жатва Тени"
+	w.parry_counter_name = "Проклятый Росчерк"
+	w.dodge_counter = _atk("cursed_sickle_dodge_counter", 28.0, 32.0, 0.078, 62.0, true, 0.06, 0.10, 0.16, 185.0)
+	w.parry_counter = _atk("cursed_sickle_parry_counter", 32.0, 38.0, 0.085, 68.0, true, 0.07, 0.10, 0.18, 132.0)
+	w.counter_reach_px = 56.0
+	w.counter_focus_gain = 16.0
+	w.counter_stun = 14.0
+	w.counter_tint = Color(0.36, 0.58, 1.0, 1.0)
+	w.defense_shred_pct = 0.10
+	w.defense_shred_duration = 60.0
+	w.slow_poison_max_hp_pct = 0.10
+	w.slow_poison_duration = 60.0
 	return w
 
 

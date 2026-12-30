@@ -90,9 +90,17 @@ const PROFILES: Dictionary = {
 		"parry_counter_mult": 0.0, "parry_focus": 12.0,
 		"block_chip": 0.30, "block_focus_mult": 1.15,
 	},
+	"necromancer": {
+		"name": "Некромант", "weight": "маг (временно средний)", "soul": "mage",
+		"charges": 2, "recharge_sec": 2.0,
+		"roll_speed": 156.0, "roll_time": 0.30, "roll_recovery": 0.08, "iframes": 0.24,
+		"perfect_dodge": true, "dodge_counter_mult": 0.6,
+		"parry_counter_mult": 0.0, "parry_focus": 12.0,
+		"block_chip": 0.30, "block_focus_mult": 1.15,
+	},
 }
 
-const ORDER: Array[String] = ["knight", "berserker", "shadow", "samurai", "sorcerer", "pyromancer"]
+const ORDER: Array[String] = ["knight", "berserker", "shadow", "samurai", "sorcerer", "pyromancer", "necromancer"]
 
 
 static func get_profile(style_id: String) -> Dictionary:

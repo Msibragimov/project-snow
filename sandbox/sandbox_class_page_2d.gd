@@ -52,10 +52,19 @@ func _fill_styles(player: Player2D) -> void:
 		label.modulate = soul["tint"]
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_styles.add_child(label)
-	for row in 2:
+	var max_rows := 0
+	for soul in ClassLoadouts2D.SOULS:
+		max_rows = maxi(max_rows, (soul["styles"] as Array).size())
+	for row in max_rows:
 		for soul in ClassLoadouts2D.SOULS:
-			var style_id := str((soul["styles"] as Array)[row])
-			_add_button(_styles, str(DefenseProfiles2D.get_profile(style_id)["name"]), "style", style_id, player.defense_style == style_id)
+			var list: Array = soul["styles"]
+			if row < list.size():
+				var style_id := str(list[row])
+				_add_button(_styles, str(DefenseProfiles2D.get_profile(style_id)["name"]), "style", style_id, player.defense_style == style_id)
+			else:
+				var spacer := Control.new()
+				spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				_styles.add_child(spacer)
 	var prof := DefenseProfiles2D.get_profile(player.defense_style)
 	var parry := float(prof["parry_counter_mult"])
 	_style_info.text = "%s\nРывков: %d, %s. Блок пропускает %d%%. Парирование: %s." % [

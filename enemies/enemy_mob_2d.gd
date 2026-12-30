@@ -76,8 +76,9 @@ func _request_squad_token(priority: float = 1.0, hold_dur: float = 1.05, is_rang
 
 
 func _get_flank_dir() -> float:
-	if squad_director != null and player_ref != null and is_instance_valid(player_ref):
-		return squad_director.get_flank_direction(self, player_ref.global_position)
+	var target := _active_target()
+	if squad_director != null and target != null and is_instance_valid(target):
+		return squad_director.get_flank_direction(self, target.global_position)
 	return 1.0 if _rng.randf() > 0.5 else -1.0
 
 
@@ -98,8 +99,9 @@ func _physics_process(delta: float) -> void:
 
 	if archetype == "crossbow":
 		var pressing := false
-		if is_alerted and player_ref != null and is_instance_valid(player_ref) and int(player_ref.get("_state")) != Player2D.State.DEAD:
-			var d_press := IsoMath.iso_distance(global_position, player_ref.global_position)
+		var press_target := _active_target() if is_alerted else null
+		if press_target != null:
+			var d_press := IsoMath.iso_distance(global_position, press_target.global_position)
 			if d_press < 52.0:
 				pressing = true
 		if pressing:
@@ -147,54 +149,39 @@ func _process_idle_patrol(delta: float) -> void:
 		velocity = Vector2.ZERO
 		rig.set_pose("idle", _facing, -1.0, 0.0, delta)
 
-	if _can_see_player():
+	var seen := _find_visible_target(190.0 if archetype == "crossbow" else 145.0, 66.0, 34.0)
+	if seen != null:
+		aggro_target = seen
 		is_alerted = true
 		_state = AIState.CHASE
 		emit_signal("mob_alerted")
 
 
-func _can_see_player() -> bool:
-	if blind_timer > 0.0:
-		return false
-	if player_ref == null or not is_instance_valid(player_ref):
-		return false
-	if int(player_ref.get("_state")) == Player2D.State.DEAD:
-		return false
-	var dist := IsoMath.iso_distance(global_position, player_ref.global_position)
-	var player_stealth := bool(player_ref.get("is_stealth"))
-	var base_range := 190.0 if archetype == "crossbow" else 145.0
-	var sight_range := 66.0 if player_stealth else base_range
-	if dist > sight_range:
-		return false
-	var to_pl := Vector2(player_ref.global_position.x - global_position.x, (player_ref.global_position.y - global_position.y) * 2.0).normalized()
-	var fwd := Vector2(_facing.x, _facing.y * 2.0).normalized()
-	if player_stealth and fwd.dot(to_pl) < 0.05:
-		return dist < 34.0
-	return true
-
-
-func _should_footman_reactive_guard(dist: float) -> bool:
+func _should_footman_reactive_guard(dist: float, target: Node2D) -> bool:
 	if archetype != "footman" or _reactive_guard_cd > 0.0 or _def_cooldown > 0.0:
 		return false
-	if dist > 68.0 or player_ref == null or not is_instance_valid(player_ref):
+	if dist > 68.0 or target == null or not is_instance_valid(target):
 		return false
-	if not bool(player_ref.call("is_winding_up_attack")):
+	if not target.has_method("is_winding_up_attack") or not bool(target.call("is_winding_up_attack")):
 		return false
-	var to_pl := Vector2(player_ref.global_position.x - global_position.x, (player_ref.global_position.y - global_position.y) * 2.0).normalized()
+	var to_t := Vector2(target.global_position.x - global_position.x, (target.global_position.y - global_position.y) * 2.0).normalized()
 	var fwd := Vector2(_facing.x, _facing.y * 2.0).normalized()
-	return fwd.dot(to_pl) >= 0.0
+	return fwd.dot(to_t) >= 0.0
 
 
-func _should_footman_shield_bash(dist: float, from_guard: bool) -> bool:
+func _should_footman_shield_bash(dist: float, from_guard: bool, target: Node2D) -> bool:
 	if archetype != "footman" or _bash_cooldown > 0.0 or dist > 52.0:
 		return false
-	if player_ref == null or not is_instance_valid(player_ref):
+	if target == null or not is_instance_valid(target):
 		return false
-	if bool(player_ref.call("is_parry_stunned")):
-		return false
-	var pl_blocking := bool(player_ref.get("is_blocking"))
-	var pl_using_item := bool(player_ref.call("is_using_item"))
-	if pl_blocking or pl_using_item or dist < 34.0:
+	if target is Player2D:
+		if bool(target.call("is_parry_stunned")):
+			return false
+		var pl_blocking := bool(target.get("is_blocking"))
+		var pl_using_item := bool(target.call("is_using_item"))
+		if pl_blocking or pl_using_item or dist < 34.0:
+			return true
+	elif dist < 34.0:
 		return true
 	return from_guard and _rng.randf() < 0.35
 
@@ -217,8 +204,8 @@ func _has_space_behind(dist_check: float = 36.0) -> bool:
 	return true
 
 
-func _try_start_footman_attack(dist: float, from_guard: bool = false) -> bool:
-	if _should_footman_shield_bash(dist, from_guard):
+func _try_start_footman_attack(dist: float, from_guard: bool = false, target: Node2D = null) -> bool:
+	if _should_footman_shield_bash(dist, from_guard, target):
 		_bash_cooldown = 4.0
 		_request_squad_token(2.0, 0.90, false)
 		_start_windup(0.50, MobAttackKind.SHIELD_BASH)
@@ -232,23 +219,18 @@ func _try_start_footman_attack(dist: float, from_guard: bool = false) -> bool:
 
 
 func _process_chase(delta: float) -> void:
-	if player_ref == null or not is_instance_valid(player_ref) or int(player_ref.get("_state")) == Player2D.State.DEAD:
+	var target := get_combat_target(260.0)
+	if target == null:
 		is_alerted = false
 		_release_squad_token()
 		_state = AIState.IDLE_PATROL
 		return
 
-	var to_pl := player_ref.global_position - global_position
-	var dist := IsoMath.iso_distance(global_position, player_ref.global_position)
-	_facing = IsoMath.iso_dir_normalized(to_pl)
+	var to_t := target.global_position - global_position
+	var dist := IsoMath.iso_distance(global_position, target.global_position)
+	_facing = IsoMath.iso_dir_normalized(to_t)
 
-	if dist > 260.0:
-		is_alerted = false
-		_release_squad_token()
-		_state = AIState.IDLE_PATROL
-		return
-
-	if _should_footman_reactive_guard(dist):
+	if _should_footman_reactive_guard(dist, target):
 		_reactive_guard_cd = 0.40
 		_state = AIState.GUARD
 		_state_timer = 0.62
@@ -288,7 +270,7 @@ func _process_chase(delta: float) -> void:
 		return
 
 	if archetype == "footman":
-		if _try_start_footman_attack(dist, false):
+		if _try_start_footman_attack(dist, false, target):
 			return
 	elif archetype == "crossbow":
 		if _attack_cooldown <= 0.0 and _request_squad_token(1.0, 0.70, true):
@@ -304,16 +286,17 @@ func _process_chase(delta: float) -> void:
 
 
 func _process_strafe(delta: float) -> void:
-	if player_ref == null or not is_instance_valid(player_ref):
+	var target := get_combat_target(260.0)
+	if target == null:
 		_release_squad_token()
 		_state = AIState.IDLE_PATROL
 		return
 	_state_timer -= delta
-	var to_pl := player_ref.global_position - global_position
-	var dist := IsoMath.iso_distance(global_position, player_ref.global_position)
-	_facing = IsoMath.iso_dir_normalized(to_pl)
+	var to_t := target.global_position - global_position
+	var dist := IsoMath.iso_distance(global_position, target.global_position)
+	_facing = IsoMath.iso_dir_normalized(to_t)
 
-	if _should_footman_reactive_guard(dist):
+	if _should_footman_reactive_guard(dist, target):
 		_reactive_guard_cd = 0.40
 		_state = AIState.GUARD
 		_state_timer = 0.62
@@ -324,7 +307,7 @@ func _process_strafe(delta: float) -> void:
 	rig.set_pose("walk", _facing, -1.0, 0.0, delta)
 
 	if archetype == "footman":
-		if _try_start_footman_attack(dist, false):
+		if _try_start_footman_attack(dist, false, target):
 			return
 		if _def_cooldown <= 0.0 and dist <= attack_range + 18.0 and _rng.randf() < 0.015:
 			_state = AIState.GUARD
@@ -346,15 +329,16 @@ func _process_strafe(delta: float) -> void:
 func _process_guard(delta: float) -> void:
 	_state_timer -= delta
 	velocity = velocity.lerp(Vector2.ZERO, 9.0 * delta)
-	if player_ref != null and is_instance_valid(player_ref):
-		_facing = IsoMath.iso_dir_normalized(player_ref.global_position - global_position)
+	var target := _active_target()
+	if target != null:
+		_facing = IsoMath.iso_dir_normalized(target.global_position - global_position)
 	rig.set_pose("block", _facing, -1.0, -28.0, delta)
 	if _state_timer <= 0.0:
 		var dist := 999.0
-		if player_ref != null and is_instance_valid(player_ref):
-			dist = IsoMath.iso_distance(global_position, player_ref.global_position)
+		if target != null:
+			dist = IsoMath.iso_distance(global_position, target.global_position)
 		if archetype == "footman":
-			if _try_start_footman_attack(dist, true):
+			if _try_start_footman_attack(dist, true, target):
 				return
 		elif _attack_cooldown <= 0.0 and dist <= attack_range + 10.0 and _request_squad_token(1.0, 0.90, false):
 			_start_windup(-1.0, MobAttackKind.NORMAL)
@@ -365,13 +349,14 @@ func _process_guard(delta: float) -> void:
 func _process_evade(delta: float) -> void:
 	_state_timer -= delta
 	velocity = IsoMath.screen_dir_to_iso_velocity(_evade_dir, 145.0)
-	if player_ref != null and is_instance_valid(player_ref):
-		_facing = IsoMath.iso_dir_normalized(player_ref.global_position - global_position)
+	var target := _active_target()
+	if target != null:
+		_facing = IsoMath.iso_dir_normalized(target.global_position - global_position)
 	rig.set_pose("walk", _facing, -1.0, 0.0, delta)
 	if _state_timer <= 0.0:
 		var dist := 999.0
-		if player_ref != null and is_instance_valid(player_ref):
-			dist = IsoMath.iso_distance(global_position, player_ref.global_position)
+		if target != null:
+			dist = IsoMath.iso_distance(global_position, target.global_position)
 		if archetype == "stalker" and dist <= 72.0:
 			_request_squad_token(2.0, 0.60, false)
 			_start_windup(0.38, MobAttackKind.NORMAL)
@@ -457,8 +442,9 @@ func _windup_progress() -> float:
 func _process_windup(delta: float) -> void:
 	_state_timer -= delta
 	velocity = velocity.lerp(Vector2.ZERO, 10.0 * delta)
-	if player_ref != null and is_instance_valid(player_ref) and _state_timer > _active_windup_dur * 0.35:
-		_facing = IsoMath.iso_dir_normalized(player_ref.global_position - global_position)
+	var target := player_ref if drill_mode != Drill.NONE else _active_target()
+	if target != null and is_instance_valid(target) and _state_timer > _active_windup_dur * 0.35:
+		_facing = IsoMath.iso_dir_normalized(target.global_position - global_position)
 
 	var prog := 1.0 - clampf(_state_timer / maxf(_active_windup_dur, 0.01), 0.0, 1.0)
 	match _mob_attack_kind:
@@ -490,7 +476,8 @@ func _process_attack_active(delta: float) -> void:
 	else:
 		rig.set_pose("attack", _facing, prog, 0.0, delta)
 
-	if not _attack_is_ranged() and not _did_hit_this_swing and player_ref != null and is_instance_valid(player_ref):
+	var hit_target := player_ref if drill_mode != Drill.NONE else _active_target()
+	if not _attack_is_ranged() and not _did_hit_this_swing and hit_target != null and is_instance_valid(hit_target):
 		var atk_dmg := damage
 		var atk_pos := posture_damage
 		var atk_status := status_id
@@ -529,13 +516,13 @@ func _process_attack_active(delta: float) -> void:
 					"perilous": true,
 				}
 
-		var dist := IsoMath.iso_distance(global_position, player_ref.global_position)
+		var dist := IsoMath.iso_distance(global_position, hit_target.global_position)
 		if dist <= _attack_reach():
-			var to_pl := Vector2(player_ref.global_position.x - global_position.x, (player_ref.global_position.y - global_position.y) * 2.0).normalized()
+			var to_t := Vector2(hit_target.global_position.x - global_position.x, (hit_target.global_position.y - global_position.y) * 2.0).normalized()
 			var fwd := Vector2(_facing.x, _facing.y * 2.0).normalized()
-			if dist < 16.0 or fwd.dot(to_pl) >= -0.05:
+			if dist < 16.0 or fwd.dot(to_t) >= -0.05:
 				_did_hit_this_swing = true
-				var res: String = str(player_ref.call("receive_enemy_attack", atk_dmg, atk_pos, _facing, atk_status, atk_status_amt, self, atk_flags))
+				var res: String = str(hit_target.call("receive_enemy_attack", atk_dmg, atk_pos, _facing, atk_status, atk_status_amt, self, atk_flags))
 				if res == "parried":
 					var parry_pos := 28.0
 					var parry_stag := 0.45
@@ -559,8 +546,9 @@ func _process_attack_active(delta: float) -> void:
 	if _state_timer <= 0.0:
 		if _mob_attack_kind == MobAttackKind.KICK and _pending_quick_shot:
 			_pending_quick_shot = false
-			if player_ref != null and is_instance_valid(player_ref):
-				_facing = IsoMath.iso_dir_normalized(player_ref.global_position - global_position)
+			var shot_target := player_ref if drill_mode != Drill.NONE else _active_target()
+			if shot_target != null and is_instance_valid(shot_target):
+				_facing = IsoMath.iso_dir_normalized(shot_target.global_position - global_position)
 			_request_squad_token(2.0, 0.60, true)
 			_start_windup(0.44, MobAttackKind.QUICK_SHOT)
 			return

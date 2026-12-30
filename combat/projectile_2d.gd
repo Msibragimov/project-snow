@@ -136,10 +136,27 @@ func _physics_process(delta: float) -> void:
 					queue_free()
 					return
 	else:
+		# Вражеский снаряд попадает и по призванным стражам.
+		var src_node: Node2D = _shooter if (_shooter != null and is_instance_valid(_shooter)) else null
+		for s in get_tree().get_nodes_in_group("player_summon"):
+			if s == null or not is_instance_valid(s) or not (s is Node2D):
+				continue
+			var summon := s as Node2D
+			if not summon.is_inside_tree() or summon.is_queued_for_deletion() or bool(summon.call("is_dead")):
+				continue
+			if summon.has_method("is_emerging") and bool(summon.call("is_emerging")):
+				continue
+			var closest_s := Geometry2D.get_closest_point_to_segment(summon.global_position, prev_pos, next_pos)
+			if IsoMath.iso_distance(closest_s, summon.global_position) <= 18.0:
+				var s_res: String = str(summon.call("receive_enemy_attack", _damage, _posture, _dir, "", 0.0, src_node))
+				if s_res != "dodged" and s_res != "dead":
+					_resolve(false)
+					_spawn_burst(Color(0.74, 0.92, 1.0))
+					queue_free()
+					return
 		if not _passed_player and _player != null and is_instance_valid(_player):
 			var closest_p := Geometry2D.get_closest_point_to_segment(_player.global_position, prev_pos, next_pos)
 			if IsoMath.iso_distance(closest_p, _player.global_position) <= 18.0:
-				var src_node: Node2D = _shooter if (_shooter != null and is_instance_valid(_shooter)) else null
 				var res: String = str(_player.call("receive_enemy_attack", _damage, _posture, _dir, "", 0.0, src_node))
 				_resolve(res == "hit" or res == "killed")
 				if res == "dodged":

@@ -7,6 +7,7 @@ extends SpriteRig2D
 ## в герое и врагах. На бой не влияет: только показывает то, что механика уже решила.
 
 const COL_BODY_HERO := Color(0.42, 0.66, 0.92)
+const COL_BODY_ALLY := Color(0.76, 0.92, 1.0)
 const COL_BODY_ENEMY := Color(0.62, 0.44, 0.44)
 # Удар врага: жёлтый — можно блокировать, красный — пробивает блок.
 const COL_WINDUP := Color(1.0, 0.80, 0.24)
@@ -50,6 +51,7 @@ const POSE_EXTRAS := {"aim": "", "cleave": "", "slam": "сверху"}
 
 var body_radius: float = 7.0
 var body_height: float = 30.0
+var is_ally_body: bool = false
 
 var _pose: String = "idle"
 var _progress: float = -1.0
@@ -195,6 +197,12 @@ func equip_weapon(weapon_tag: String, offhand_tag: String = "") -> void:
 	_offhand_tag = offhand_tag
 
 
+func set_class_tint(col: Color) -> void:
+	class_tint = col
+	if _figure != null:
+		_figure.queue_redraw()
+
+
 func set_pose(anim_base: String, facing: Vector2, normalized_progress: float = -1.0, _weapon_angle: float = 0.0, delta: float = 0.0) -> void:
 	_pose = anim_base
 	_progress = normalized_progress
@@ -317,7 +325,17 @@ func _action_color() -> Color:
 			return COL_STAGGER
 		"death":
 			return COL_DEATH
-	return COL_BODY_ENEMY if is_enemy_body else COL_BODY_HERO
+	if is_enemy_body:
+		return COL_BODY_ENEMY
+	if is_ally_body:
+		return COL_BODY_ALLY
+	if class_tint != Color.WHITE:
+		return Color(
+			clampf(COL_BODY_HERO.r * class_tint.r, 0.04, 1.0),
+			clampf(COL_BODY_HERO.g * class_tint.g, 0.06, 1.0),
+			clampf(COL_BODY_HERO.b * class_tint.b, 0.12, 1.0)
+		)
+	return COL_BODY_HERO
 
 
 func _strike_color() -> Color:

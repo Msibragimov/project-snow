@@ -107,6 +107,8 @@ const ICON_PLACEHOLDERS: Dictionary = {
 	"weapon_rune_blade": "weapon_north_sword",
 	"weapon_cinder_gauntlet": "skill_ember",
 	"weapon_ember_staff": "skill_ember",
+	"weapon_small_soul_staff": "skill_frost",
+	"weapon_cursed_sickle": "status_poison",
 	"skill_shield_ram": "skill_rush",
 	"skill_warden_oath": "icon_counter",
 	"skill_blood_whirl": "status_bleed",

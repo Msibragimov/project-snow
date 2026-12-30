@@ -32,6 +32,8 @@ var killed_by_execution: bool = false
 
 @onready var rig: SpriteRig2D = $Rig
 var player_ref: Node2D
+# Храним как Variant, чтобы освобождённый страж никогда не вызвал ошибку типа Node2D в Godot 4.
+var aggro_target: Variant = null
 var spawn_pos: Vector2 = Vector2.ZERO
 
 @onready var _col_shape: CollisionShape2D = $CollisionShape2D
@@ -79,6 +81,11 @@ var status_timers: Dictionary = {}
 var _status_decay_delay: float = 0.0
 # Дым (Дымовая Завеса / шашка): враг не видит игрока, пока таймер идёт или пока его не ударят.
 var blind_timer: float = 0.0
+# Проклятый Серп (Некромант): снижение защиты (-10% => входящий урон ×1.10) и минутное отравление (10% макс. ОЗ за 60с).
+var defense_shred_pct: float = 0.0
+var defense_shred_timer: float = 0.0
+var cursed_poison_timer: float = 0.0
+var cursed_poison_dps: float = 0.0
 
 # Тренировка: песочница заменяет решения врага простым заданием. В игре всегда NONE.
 # Замах, удар, оглушение и урон при этом остаются настоящими.
@@ -154,9 +161,119 @@ func apply_smoke_blind(duration: float) -> void:
 		return
 	blind_timer = maxf(blind_timer, duration)
 	is_alerted = false
+	aggro_target = null
 	if _state == AIState.CHASE or _state == AIState.STRAFE or _state == AIState.GUARD or _state == AIState.RECOVERY:
 		_state = AIState.IDLE_PATROL
 	_event(&"smoke_blinded")
+
+
+func _is_target_alive(t: Variant) -> bool:
+	if t == null or not is_instance_valid(t):
+		return false
+	if not (t is Node2D):
+		return false
+	var node := t as Node2D
+	if not node.is_inside_tree() or node.is_queued_for_deletion():
+		return false
+	if node is Player2D:
+		return int(node.get("_state")) != Player2D.State.DEAD
+	if node.has_method("is_dead"):
+		return not bool(node.call("is_dead"))
+	return true
+
+
+func _get_valid_aggro() -> Node2D:
+	if _is_target_alive(aggro_target):
+		return aggro_target as Node2D
+	aggro_target = null
+	return null
+
+
+## Сбрасывает агр, если указанный узел погиб или был отозван.
+func clear_aggro_if(node: Variant) -> void:
+	if aggro_target == null or not is_instance_valid(aggro_target) or aggro_target == node:
+		aggro_target = null
+
+
+## Призванный страж ударил этого врага: враг переагривается на него (манекена с player_ref == null не будит).
+func on_hit_by_summon(summon: Variant) -> void:
+	if _state == AIState.DEAD or drill_mode != Drill.NONE:
+		return
+	if player_ref == null or not is_instance_valid(player_ref):
+		return
+	if _is_target_alive(summon):
+		aggro_target = summon
+		is_alerted = true
+		if _state == AIState.IDLE_PATROL:
+			_state = AIState.CHASE
+
+
+## Активная цель боя: игрок или ближайший живой призванный воин (с небольшим гистерезисом).
+func get_combat_target(max_dist: float = 280.0) -> Node2D:
+	if player_ref == null or not is_instance_valid(player_ref):
+		aggro_target = null
+		return null
+	var cur_aggro := _get_valid_aggro()
+	var best: Node2D = null
+	var best_score: float = max_dist
+	if _is_target_alive(player_ref):
+		var d_pl := IsoMath.iso_distance(global_position, player_ref.global_position)
+		var sc_pl := d_pl - (18.0 if cur_aggro == player_ref else 0.0)
+		if d_pl <= max_dist and sc_pl < best_score:
+			best_score = sc_pl
+			best = player_ref
+	if is_inside_tree():
+		for s in get_tree().get_nodes_in_group("player_summon"):
+			if not _is_target_alive(s):
+				continue
+			var summon := s as Node2D
+			if summon.has_method("is_emerging") and bool(summon.call("is_emerging")):
+				continue
+			var d_s := IsoMath.iso_distance(global_position, summon.global_position)
+			var sc_s := d_s - (18.0 if cur_aggro == summon else 0.0)
+			if d_s <= max_dist and sc_s < best_score:
+				best_score = sc_s
+				best = summon
+	aggro_target = best
+	return best
+
+
+## Возвращает текущую живую цель без лишнего переключения, либо подбирает ближайшую.
+func _active_target() -> Node2D:
+	var cur := _get_valid_aggro()
+	if cur != null:
+		return cur
+	return get_combat_target(280.0)
+
+
+## Проверка видимости из патруля: игрок (с учётом стелса) или призванный воин.
+func _find_visible_target(base_sight: float, stealth_sight: float, back_stealth_dist: float) -> Node2D:
+	if blind_timer > 0.0 or player_ref == null or not is_instance_valid(player_ref):
+		return null
+	var best: Node2D = null
+	var best_dist: float = INF
+	if _is_target_alive(player_ref):
+		var dist := IsoMath.iso_distance(global_position, player_ref.global_position)
+		var player_stealth := bool(player_ref.get("is_stealth"))
+		var sight_range := stealth_sight if player_stealth else base_sight
+		if dist <= sight_range:
+			var to_pl := Vector2(player_ref.global_position.x - global_position.x, (player_ref.global_position.y - global_position.y) * 2.0).normalized()
+			var fwd := Vector2(_facing.x, _facing.y * 2.0).normalized()
+			if not player_stealth or fwd.dot(to_pl) >= 0.05 or dist < back_stealth_dist:
+				best_dist = dist
+				best = player_ref
+	if is_inside_tree():
+		for s in get_tree().get_nodes_in_group("player_summon"):
+			if not _is_target_alive(s):
+				continue
+			var summon := s as Node2D
+			if summon.has_method("is_emerging") and bool(summon.call("is_emerging")):
+				continue
+			var d_s := IsoMath.iso_distance(global_position, summon.global_position)
+			if d_s <= base_sight and d_s < best_dist:
+				best_dist = d_s
+				best = summon
+	return best
 
 
 const STATUS_NAMES: Dictionary = {"bleed": "КРОВЬ", "frost": "ИНЕЙ", "poison": "ЯД", "burn": "ГОРИТ"}
@@ -175,9 +292,34 @@ func get_status_display() -> Dictionary:
 			best = str(id)
 	if best != "":
 		return {"text": "%s %d%%" % [STATUS_NAMES[best], int(best_v)], "col": STATUS_COLORS[best]}
+	if defense_shred_timer > 0.0 or cursed_poison_timer > 0.0:
+		var parts: Array[String] = []
+		if defense_shred_timer > 0.0:
+			parts.append("ЗАЩ -%d%%" % roundi(defense_shred_pct * 100.0))
+		if cursed_poison_timer > 0.0:
+			parts.append("ЯД %.0fс" % cursed_poison_timer)
+		return {"text": " · ".join(parts), "col": Color(0.46, 0.78, 0.96)}
 	if blind_timer > 0.0:
 		return {"text": "В ДЫМУ", "col": Color(0.74, 0.74, 0.80)}
 	return {}
+
+
+func apply_defense_shred(pct: float, duration: float) -> void:
+	if _state == AIState.DEAD or pct <= 0.0 or duration <= 0.0:
+		return
+	defense_shred_pct = maxf(defense_shred_pct, pct)
+	defense_shred_timer = maxf(defense_shred_timer, duration)
+
+
+func apply_cursed_poison(total_max_hp_pct: float, duration: float) -> void:
+	if _state == AIState.DEAD or total_max_hp_pct <= 0.0 or duration <= 0.0:
+		return
+	cursed_poison_timer = maxf(cursed_poison_timer, duration)
+	cursed_poison_dps = maxf(cursed_poison_dps, (max_hp * total_max_hp_pct) / maxf(duration, 0.01))
+
+
+func damage_taken_mult() -> float:
+	return 1.0 + defense_shred_pct if defense_shred_timer > 0.0 else 1.0
 
 
 func has_status(id: String) -> bool:
@@ -228,6 +370,10 @@ func clear_statuses() -> void:
 	status_build.clear()
 	status_timers.clear()
 	stun_buildup = 0.0
+	defense_shred_pct = 0.0
+	defense_shred_timer = 0.0
+	cursed_poison_timer = 0.0
+	cursed_poison_dps = 0.0
 	if _state == AIState.STUNNED:
 		_state = AIState.CHASE
 
@@ -235,6 +381,19 @@ func clear_statuses() -> void:
 func _tick_statuses(delta: float) -> void:
 	if blind_timer > 0.0:
 		blind_timer = maxf(0.0, blind_timer - delta)
+	if defense_shred_timer > 0.0:
+		defense_shred_timer = maxf(0.0, defense_shred_timer - delta)
+		if defense_shred_timer <= 0.0:
+			defense_shred_pct = 0.0
+	if cursed_poison_timer > 0.0:
+		cursed_poison_timer = maxf(0.0, cursed_poison_timer - delta)
+		if cursed_poison_dps > 0.0 and hp > 0.0:
+			hp = maxf(0.0, hp - cursed_poison_dps * delta)
+			if hp <= 0.0:
+				_die()
+				return
+		if cursed_poison_timer <= 0.0:
+			cursed_poison_dps = 0.0
 	for id in STATUS_IDS:
 		var t := float(status_timers.get(id, 0.0))
 		if t <= 0.0:
@@ -479,7 +638,7 @@ func _apply_frontal_guard_block(
 	stun_dur: float,
 	posture_block_mult: float = 0.70
 ) -> Dictionary:
-	hp = maxf(0.0, hp - damage * 0.15)
+	hp = maxf(0.0, hp - damage * damage_taken_mult() * 0.15)
 	posture = minf(max_posture, posture + posture_dmg * posture_block_mult * waver_posture_mult())
 	_posture_decay_delay = posture_delay
 	_event(&"guard_hit")
@@ -526,7 +685,7 @@ func _apply_direct_damage_and_statuses(
 	var eff_posture := posture_dmg * (1.45 if guard_crushed else 1.0) * waver_posture_mult()
 	var eff_stun := stun_add * (1.25 if guard_crushed else 1.0)
 
-	hp = maxf(0.0, hp - damage)
+	hp = maxf(0.0, hp - damage * damage_taken_mult())
 	posture = minf(max_posture, posture + eff_posture)
 	_posture_decay_delay = posture_delay
 
@@ -594,6 +753,7 @@ func _reset_common_state(p_spawn: Vector2, start_facing: Vector2) -> void:
 	posture = 0.0
 	stun_buildup = 0.0
 	is_alerted = false
+	aggro_target = null
 	killed_by_execution = false
 	_facing = start_facing
 	_state = AIState.IDLE_PATROL
@@ -607,15 +767,24 @@ func _reset_common_state(p_spawn: Vector2, start_facing: Vector2) -> void:
 	status_timers.clear()
 	_status_decay_delay = 0.0
 	blind_timer = 0.0
+	defense_shred_pct = 0.0
+	defense_shred_timer = 0.0
+	cursed_poison_timer = 0.0
+	cursed_poison_dps = 0.0
 	rig.set_pose("idle", _facing, -1.0, 0.0, 0.0)
 
 
 func _disable_corpse_physics() -> void:
 	_state = AIState.DEAD
 	is_alerted = false
+	aggro_target = null
 	waver_timer = 0.0
 	status_timers.clear()
 	status_build.clear()
+	defense_shred_pct = 0.0
+	defense_shred_timer = 0.0
+	cursed_poison_timer = 0.0
+	cursed_poison_dps = 0.0
 	velocity = Vector2.ZERO
 	z_index = -1
 	collision_layer = 0

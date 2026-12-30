@@ -8,7 +8,7 @@ extends RefCounted
 const SOULS: Array[Dictionary] = [
 	{"id": "warrior", "name": "Душа Воина", "tint": Color(0.96, 0.72, 0.42, 1.0), "styles": ["knight", "berserker"]},
 	{"id": "assassin", "name": "Душа Убийцы", "tint": Color(0.70, 0.62, 0.96, 1.0), "styles": ["shadow", "samurai"]},
-	{"id": "mage", "name": "Душа Мага", "tint": Color(0.56, 0.84, 1.0, 1.0), "styles": ["sorcerer", "pyromancer"]},
+	{"id": "mage", "name": "Душа Мага", "tint": Color(0.56, 0.84, 1.0, 1.0), "styles": ["sorcerer", "pyromancer", "necromancer"]},
 ]
 
 const STYLES: Dictionary = {
@@ -47,6 +47,12 @@ const STYLES: Dictionary = {
 		"tagline": "Огонь вблизи и веером. Горение по площади.",
 		"hero_tint": Color(1.14, 0.90, 0.74, 1.0),
 		"weapons": ["cinder_gauntlet", "ember_staff"],
+	},
+	"necromancer": {
+		"soul": "mage",
+		"tagline": "Поднимает двух стражей из земли и режет броню Проклятым Серпом. Caps Lock — фокус для стражей.",
+		"hero_tint": Color(0.22, 0.34, 0.72, 1.0),
+		"weapons": ["small_soul_staff", "cursed_sickle"],
 	},
 }
 

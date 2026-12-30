@@ -6,6 +6,8 @@ extends Node
 ## в узле ShadowDuel (shadow_duel_2d.gd).
 
 const PROJECTILE_SCENE := preload("res://combat/projectile.tscn")
+const SOUL_SOLDIER_SCENE := preload("res://combat/soul_soldier.tscn")
+const MAX_SUMMON_CHARGES := 2
 const MOB_PROJECTILE_SPEED := 350.0
 const PLAYER_PROJECTILE_SPEED := 240.0
 const HIT_STOP_TIME_SCALE := 0.05
@@ -20,6 +22,9 @@ const HIT_STOP_TIME_SCALE := 0.05
 var player: Player2D
 var mobs: Array[EnemyMob2D] = []
 var boss: EnemyKnight2D = null  # На уровне может и не быть босса.
+# Нет строгого типа Array[SoulSoldier2D], чтобы удалённый страж никогда не сломал цикл в Godot 4.
+var summons: Array = []
+var summon_charges_remaining: int = MAX_SUMMON_CHARGES
 
 var _squad_director: SquadDirector2D = SquadDirector2D.new()
 # Обычная скорость игры. Остановка при ударе возвращается к ней (песочница замедляет бой).
@@ -109,6 +114,9 @@ func _connect_player() -> void:
 		var proj := spawn_projectile(tag, origin, dir, PLAYER_PROJECTILE_SPEED, dmg, pos_dmg, true, tint)
 		proj.statuses = statuses
 	)
+	player.summon_soldiers_requested.connect(_on_summon_soldiers_requested)
+	player.summons_clear_requested.connect(_on_summons_clear_requested)
+	player.focus_command_issued.connect(_on_focus_command_issued)
 
 
 func _connect_hud() -> void:
@@ -283,6 +291,108 @@ func _clear_projectiles() -> void:
 		p.queue_free()
 
 
+# ================================================================ призыв (Некромант)
+
+func _on_summon_soldiers_requested(max_count: int, _force_resummon: bool) -> void:
+	if duel.is_busy():
+		return
+	_prune_summons()
+	var cap := mini(max_count, MAX_SUMMON_CHARGES)
+	var room := cap - summons.size()
+	if room <= 0:
+		return
+	if summon_charges_remaining <= 0:
+		SfxSynth.play_sound("ui_click", 0.04, -5.0)
+		hud.show_toast("Души иссякли (0/%d) — отдохни у Костра" % MAX_SUMMON_CHARGES, Color(0.95, 0.72, 0.35), 2.6)
+		return
+	var to_spawn := mini(room, summon_charges_remaining)
+	var used_slots: Array[int] = []
+	for s in summons:
+		if s is SoulSoldier2D and is_instance_valid(s):
+			used_slots.append((s as SoulSoldier2D).slot_index)
+	var spawned := 0
+	for slot in range(cap):
+		if spawned >= to_spawn:
+			break
+		if used_slots.has(slot):
+			continue
+		var soldier := SOUL_SOLDIER_SCENE.instantiate() as SoulSoldier2D
+		soldier.player_ref = player
+		soldier.arena_ref = arena
+		soldier.slot_index = slot
+		soldier.position = arena.y_sort_root.to_local(_summon_spot_near_hero(slot))
+		arena.y_sort_root.add_child(soldier)
+		soldier.soldier_died.connect(_on_summon_died)
+		summons.append(soldier)
+		_on_summon_spawned(soldier)
+		spawned += 1
+	summon_charges_remaining = maxi(0, summon_charges_remaining - spawned)
+	if spawned > 0:
+		hud.show_toast("Подняты стражи душ (%d/%d)" % [summons.size(), MAX_SUMMON_CHARGES], Color(0.74, 0.92, 1.0), 2.2)
+
+
+func _summon_spot_near_hero(slot: int) -> Vector2:
+	var fwd := IsoMath.iso_dir_normalized(player._facing)
+	var side := IsoMath.iso_side(fwd) * (-1.0 if slot == 0 else 1.0)
+	for dist: float in [34.0, 24.0, 44.0]:
+		var cand := player.global_position + IsoMath.screen_dir_to_iso_velocity((fwd * 0.45 + side * 0.95).normalized(), dist)
+		if arena.is_walkable_world(cand):
+			return cand
+	return player.global_position + IsoMath.screen_dir_to_iso_velocity(side, 22.0)
+
+
+func _on_summon_spawned(_soldier: SoulSoldier2D) -> void:
+	pass
+
+
+func _on_summon_died(soldier: SoulSoldier2D) -> void:
+	summons.erase(soldier)
+	_prune_summons()
+	if player == null or not is_instance_valid(player) or _is_player_dead():
+		return
+	if summons.is_empty() and summon_charges_remaining <= 0:
+		hud.show_toast("Все стражи пали — отдохни у Костра, чтобы поднять новых", Color(0.74, 0.90, 1.0), 3.0)
+	else:
+		hud.show_toast("Страж пал (%d в строю)" % summons.size(), Color(0.74, 0.90, 1.0), 2.0)
+
+
+func _on_summons_clear_requested() -> void:
+	clear_summons()
+	summon_charges_remaining = MAX_SUMMON_CHARGES
+
+
+func _prune_summons() -> void:
+	var alive: Array = []
+	for s in summons:
+		if s != null and is_instance_valid(s) and s is Node and not (s as Node).is_queued_for_deletion() and not bool(s.call("is_dead")):
+			alive.append(s)
+	summons = alive
+
+
+func clear_summons() -> void:
+	var to_clear := summons.duplicate()
+	summons.clear()
+	for s in to_clear:
+		if s != null and is_instance_valid(s):
+			if s.has_method("dismiss_silently"):
+				s.call("dismiss_silently")
+			elif s is Node:
+				(s as Node).queue_free()
+
+
+func _on_focus_command_issued(target: Node2D) -> void:
+	_prune_summons()
+	if summons.is_empty():
+		return
+	for s in summons:
+		if s != null and is_instance_valid(s) and s.has_method("command_focus_target"):
+			s.call("command_focus_target", target)
+	if target != null:
+		hud.show_toast("Стражи переключились на цель", Color(0.74, 0.92, 1.0), 1.8)
+	else:
+		hud.show_toast("Стражи вернулись к охране", Color(0.74, 0.92, 1.0), 1.6)
+
+
 # ================================================================ управление миром
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -293,6 +403,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and _can_control_player():
 			player.handle_mouse_wheel(mb.button_index, mb.shift_pressed or Input.is_action_pressed("sprint"))
+			get_viewport().set_input_as_handled()
+			return
+	elif event is InputEventKey:
+		var kb := event as InputEventKey
+		if kb.pressed and not kb.echo and (kb.physical_keycode == KEY_CAPSLOCK or kb.keycode == KEY_CAPSLOCK) and _can_control_player():
+			player.targeting.trigger_focus_capslock()
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action_pressed("toggle_pixel_res"):
@@ -394,12 +510,17 @@ func _open_bonfire() -> void:
 func _on_bonfire_rest_requested() -> void:
 	player.cores.rest_at_bonfire()
 	_clear_projectiles()
+	clear_summons()
+	summon_charges_remaining = MAX_SUMMON_CHARGES
 	_squad_director.reset()
 	SfxSynth.play_sound("bonfire_rest", 0.04, -2.0)
 	respawn_enemies()
 	hud.clear_outcome()
 	hud.refresh_bonfire_menu(player)
-	hud.show_toast("Отдых завершён: ОЗ, ОК и Ядро ОЗ 100%, заряды Рывка и пояс обновлены", Color(1.0, 0.78, 0.36))
+	if player.defense_style == "necromancer":
+		hud.show_toast("Отдых завершён: ОЗ, ОК, Ядро ОЗ 100%, стражи душ (%d/%d) и пояс обновлены" % [summon_charges_remaining, MAX_SUMMON_CHARGES], Color(0.74, 0.92, 1.0))
+	else:
+		hud.show_toast("Отдых завершён: ОЗ, ОК и Ядро ОЗ 100%, заряды Рывка и пояс обновлены", Color(1.0, 0.78, 0.36))
 
 
 # ================================================================ меню
@@ -458,6 +579,8 @@ func stop_fight() -> void:
 
 func respawn_after_death() -> void:
 	stop_fight()
+	clear_summons()
+	summon_charges_remaining = MAX_SUMMON_CHARGES
 	_close_world_menus()
 	player.respawn_at_bonfire(arena.player_spawn_pos)
 	respawn_enemies()
@@ -469,6 +592,8 @@ func respawn_after_death() -> void:
 func full_reset_world() -> void:
 	duel.abort()
 	stop_fight()
+	clear_summons()
+	summon_charges_remaining = MAX_SUMMON_CHARGES
 	_close_world_menus()
 	arena.reset_full_world()
 	player.reset_vessel(arena.player_spawn_pos)
@@ -492,6 +617,10 @@ func set_world_frozen(frozen: bool) -> void:
 		mob.process_mode = mode
 	if boss != null:
 		boss.process_mode = mode
+	_prune_summons()
+	for s in summons:
+		if s is Node and is_instance_valid(s):
+			(s as Node).process_mode = mode
 
 
 func _close_world_menus() -> void:

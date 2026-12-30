@@ -4,6 +4,7 @@ extends Control
 ## Projects enemy HP/Posture/Stun bars and Sekiro lock-on reticle onto screen space.
 
 var _bars_pool: Array[Dictionary] = []
+var _summon_bars_pool: Array[Dictionary] = []
 var _lock_reticle: HudWidgets2D.SekiroLockReticleControl
 
 
@@ -63,6 +64,39 @@ func _build_pool() -> void:
 	_lock_reticle.visible = false
 	add_child(_lock_reticle)
 
+	for _j in range(4):
+		var s_root := Control.new()
+		s_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		s_root.visible = false
+		add_child(s_root)
+
+		var s_bg := ColorRect.new()
+		s_bg.color = Color(0.04, 0.06, 0.12, 0.88)
+		s_bg.size = Vector2(84.0, 9.0)
+		s_root.add_child(s_bg)
+
+		var s_hp := ColorRect.new()
+		s_hp.color = Color(0.60, 0.88, 1.0, 1.0)
+		s_hp.position = Vector2(2.0, 2.0)
+		s_hp.size = Vector2(80.0, 5.0)
+		s_bg.add_child(s_hp)
+
+		var s_lbl := Label.new()
+		s_lbl.position = Vector2(0.0, -15.0)
+		s_lbl.size = Vector2(84.0, 14.0)
+		s_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		s_lbl.add_theme_font_size_override("font_size", 10)
+		s_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+		s_lbl.add_theme_constant_override("outline_size", 3)
+		s_lbl.modulate = Color(0.80, 0.94, 1.0)
+		s_root.add_child(s_lbl)
+
+		_summon_bars_pool.append({
+			"root": s_root,
+			"hp": s_hp,
+			"lbl": s_lbl,
+		})
+
 
 func update_enemies(
 	delta: float,
@@ -74,6 +108,8 @@ func update_enemies(
 ) -> void:
 	for b in _bars_pool:
 		(b["root"] as Control).visible = false
+	for sb in _summon_bars_pool:
+		(sb["root"] as Control).visible = false
 	if _lock_reticle != null:
 		_lock_reticle.visible = false
 
@@ -146,3 +182,31 @@ func update_enemies(
 			_lock_reticle.pulse_time += delta
 			_lock_reticle.position = Vector2(cx - 13.0, cy - 13.0)
 			_lock_reticle.queue_redraw()
+
+	var s_idx := 0
+	for s_node in get_tree().get_nodes_in_group("player_summon"):
+		if s_idx >= _summon_bars_pool.size():
+			break
+		if s_node == null or not is_instance_valid(s_node) or not (s_node is Node2D):
+			continue
+		var summon := s_node as Node2D
+		if not summon.is_inside_tree() or summon.is_queued_for_deletion() or bool(summon.call("is_dead")):
+			continue
+		var s_hp := float(summon.get("hp"))
+		var s_max_hp := maxf(float(summon.get("max_hp")), 1.0)
+		var s_rig_v: Variant = summon.get("rig")
+		var bar_h := (s_rig_v as SpriteRig2D).bars_height if (s_rig_v != null and is_instance_valid(s_rig_v) and s_rig_v is SpriteRig2D) else 48.0
+		var s_top_vp := cam.get_canvas_transform() * (summon.global_position + Vector2(0.0, -bar_h))
+		var ssx := screen_rect.position.x + (s_top_vp.x / float(maxi(viewport_size.x, 1))) * screen_rect.size.x
+		var ssy := screen_rect.position.y + (s_top_vp.y / float(maxi(viewport_size.y, 1))) * screen_rect.size.y
+		var s_slot := _summon_bars_pool[s_idx]
+		s_idx += 1
+		var s_root: Control = s_slot["root"]
+		var s_fill: ColorRect = s_slot["hp"]
+		var s_lbl: Label = s_slot["lbl"]
+		var ratio := clampf(s_hp / s_max_hp, 0.0, 1.0)
+		s_root.visible = true
+		s_root.position = Vector2(ssx - 42.0, ssy - 14.0)
+		s_fill.size.x = 80.0 * ratio
+		s_fill.color = Color(0.95, 0.44, 0.56, 1.0) if ratio <= 0.30 else Color(0.60, 0.88, 1.0, 1.0)
+		s_lbl.text = "%d/%d" % [ceili(s_hp), roundi(s_max_hp)]
