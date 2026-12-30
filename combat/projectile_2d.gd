@@ -138,17 +138,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		# Вражеский снаряд попадает и по призванным стражам.
 		var src_node: Node2D = _shooter if (_shooter != null and is_instance_valid(_shooter)) else null
-		for s in get_tree().get_nodes_in_group("player_summon"):
-			if s == null or not is_instance_valid(s) or not (s is Node2D):
-				continue
-			var summon := s as Node2D
-			if not summon.is_inside_tree() or summon.is_queued_for_deletion() or bool(summon.call("is_dead")):
-				continue
-			if summon.has_method("is_emerging") and bool(summon.call("is_emerging")):
+		var active_s := SoulSoldier2D.get_active_summons()
+		for summon in active_s:
+			if not summon.is_inside_tree() or summon.is_emerging():
 				continue
 			var closest_s := Geometry2D.get_closest_point_to_segment(summon.global_position, prev_pos, next_pos)
 			if IsoMath.iso_distance(closest_s, summon.global_position) <= 18.0:
-				var s_res: String = str(summon.call("receive_enemy_attack", _damage, _posture, _dir, "", 0.0, src_node))
+				var s_res: String = summon.receive_enemy_attack(_damage, _posture, _dir, "", 0.0, src_node)
 				if s_res != "dodged" and s_res != "dead":
 					_resolve(false)
 					_spawn_burst(Color(0.74, 0.92, 1.0))

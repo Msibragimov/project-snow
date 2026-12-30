@@ -26,6 +26,10 @@ var _focus_curr: Vector2 = Vector2.ZERO
 var _focus_valid: bool = false
 # Во сколько раз увеличен мир: пиксель графики = столько пикселей экрана.
 var _pixel_scale: int = 1
+var _last_logical: Vector2 = Vector2(-1.0, -1.0)
+var _last_real: Vector2 = Vector2(-1.0, -1.0)
+var _last_resolution: Vector2i = Vector2i(-1, -1)
+var _cached_rect: Rect2 = Rect2()
 var _shake_amount: float = 0.0
 var _shake_timer: float = 0.0
 # Направленный толчок камеры (пиксели мира), затухает пружиной.
@@ -118,6 +122,11 @@ func fit_to_window() -> Rect2:
 	var real := Vector2(get_window().size)
 	if logical.x < 1.0 or real.x < 1.0:
 		return Rect2(_display_rect.position, _display_rect.size)
+	if logical == _last_logical and real == _last_real and resolution == _last_resolution:
+		return _cached_rect
+	_last_logical = logical
+	_last_real = real
+	_last_resolution = resolution
 	# canvas_items-стретч корня: логические единицы UI → реальные пиксели окна.
 	var ui_scale := real.x / logical.x
 
@@ -131,4 +140,5 @@ func fit_to_window() -> Rect2:
 
 	_display_rect.position = ((real - Vector2(vp_size)) * 0.5).floor() / ui_scale
 	_display_rect.size = Vector2(vp_size) / ui_scale
-	return Rect2(_display_rect.position, _display_rect.size)
+	_cached_rect = Rect2(_display_rect.position, _display_rect.size)
+	return _cached_rect

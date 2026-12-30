@@ -50,6 +50,8 @@ var _ult_ready_aura: bool = false
 var _ult_ready_tint: Color = Color(1.0, 0.88, 0.46, 1.0)
 # Плейсхолдер-цвет Стиля героя, пока у всех классов общий спрайт.
 var class_tint: Color = Color.WHITE
+# Постоянный оттенок оружия и щита (например, бело-синий для призванных стражей).
+var weapon_tint: Color = Color.WHITE
 var _weapon_tag: String = "north_sword"
 var _offhand_tag: String = "north_shield"
 var _show_offhand: bool = true
@@ -568,7 +570,9 @@ func _restore_tint() -> void:
 		elif _empowered:
 			weapon_sprite.modulate = Color(1.35, 1.25, 0.85, 1.0)
 		else:
-			weapon_sprite.modulate = Color.WHITE
+			weapon_sprite.modulate = weapon_tint
+	if offhand_sprite != null:
+		offhand_sprite.modulate = weapon_tint
 
 
 func spawn_shockwave_ring(col: Color, max_radius: float = 52.0, duration: float = 0.30) -> void:

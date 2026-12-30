@@ -8,6 +8,21 @@ signal soldier_died(soldier: SoulSoldier2D)
 
 enum State { EMERGING, FOLLOW, CHASE, WINDUP, ATTACK_ACTIVE, RECOVERY, STAGGER }
 
+# Быстрый реестр живых стражей: враги, снаряды и HUD читают его без ежекадровых аллокаций get_nodes_in_group().
+static var active_summons: Array[SoulSoldier2D] = []
+
+
+static func get_active_summons() -> Array[SoulSoldier2D]:
+	if active_summons.is_empty():
+		return active_summons
+	var i := active_summons.size() - 1
+	while i >= 0:
+		var s := active_summons[i]
+		if s == null or not is_instance_valid(s) or s.is_queued_for_deletion() or s._dead:
+			active_summons.remove_at(i)
+		i -= 1
+	return active_summons
+
 const SOUL_TINT := Color(0.76, 0.92, 1.38, 0.92)
 const PLACEHOLDER_TINT := Color(0.74, 0.90, 1.0, 1.0)
 const EMERGE_DURATION := 0.55
@@ -51,9 +66,15 @@ func _ready() -> void:
 	hp = max_hp
 	_dead = false
 	add_to_group("player_summon")
+	if not active_summons.has(self):
+		active_summons.append(self)
 	_build_rise_fx()
 	apply_soul_visuals()
 	start_emerge()
+
+
+func _exit_tree() -> void:
+	active_summons.erase(self)
 
 
 func _build_rise_fx() -> void:
@@ -116,12 +137,9 @@ func apply_soul_visuals() -> void:
 		rig.set_class_tint(PLACEHOLDER_TINT)
 		rig.modulate = Color(1.0, 1.0, 1.0, 0.95)
 	else:
+		rig.weapon_tint = SOUL_TINT
 		rig.set_class_tint(SOUL_TINT)
 		rig.modulate = Color(0.88, 0.96, 1.18, 0.92)
-		if rig.weapon_sprite != null and is_instance_valid(rig.weapon_sprite):
-			rig.weapon_sprite.modulate = SOUL_TINT
-		if rig.offhand_sprite != null and is_instance_valid(rig.offhand_sprite):
-			rig.offhand_sprite.modulate = SOUL_TINT
 	if _state == State.EMERGING:
 		_update_emerge_transform(clampf(1.0 - (_state_timer / EMERGE_DURATION), 0.0, 1.0))
 	else:
@@ -181,6 +199,7 @@ func dismiss_silently() -> void:
 	set_process(false)
 	if is_in_group("player_summon"):
 		remove_from_group("player_summon")
+	active_summons.erase(self)
 	_clear_enemy_aggro_refs()
 	queue_free()
 
@@ -283,11 +302,6 @@ func _physics_process(delta: float) -> void:
 
 	_apply_ally_separation(delta)
 	move_and_slide()
-	if _has_valid_rig() and not (rig is PlaceholderRig2D):
-		if rig.weapon_sprite != null and is_instance_valid(rig.weapon_sprite):
-			rig.weapon_sprite.modulate = SOUL_TINT
-		if rig.offhand_sprite != null and is_instance_valid(rig.offhand_sprite):
-			rig.offhand_sprite.modulate = SOUL_TINT
 
 
 func _process_emerging(delta: float) -> void:
@@ -541,12 +555,10 @@ func _process_stagger(delta: float) -> void:
 
 
 func _apply_ally_separation(delta: float) -> void:
-	if not is_inside_tree():
-		return
-	for other in get_tree().get_nodes_in_group("player_summon"):
-		if other == self or not (other is Node2D) or not is_instance_valid(other) or (other as Node).is_queued_for_deletion():
+	for other in SoulSoldier2D.get_active_summons():
+		if other == self:
 			continue
-		var other_pos := (other as Node2D).global_position
+		var other_pos := other.global_position
 		var iso_dist := IsoMath.iso_distance(global_position, other_pos)
 		if iso_dist < 22.0:
 			var push_dir: Vector2
@@ -576,6 +588,7 @@ func _dissolve() -> void:
 	set_process(false)
 	if is_in_group("player_summon"):
 		remove_from_group("player_summon")
+	active_summons.erase(self)
 	_clear_enemy_aggro_refs()
 	if is_inside_tree() and get_parent() != null:
 		var burst := PixelBurst2D.new()

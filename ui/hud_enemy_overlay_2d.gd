@@ -226,16 +226,13 @@ func update_enemies(
 			_lock_reticle.queue_redraw()
 
 	var s_idx := 0
-	for s_node in get_tree().get_nodes_in_group("player_summon"):
+	for summon: SoulSoldier2D in SoulSoldier2D.get_active_summons():
 		if s_idx >= _summon_bars_pool.size():
 			break
-		if s_node == null or not is_instance_valid(s_node) or not (s_node is Node2D):
+		if not summon.is_inside_tree():
 			continue
-		var summon := s_node as Node2D
-		if not summon.is_inside_tree() or summon.is_queued_for_deletion() or bool(summon.call("is_dead")):
-			continue
-		var s_hp := float(summon.get("hp"))
-		var s_max_hp := maxf(float(summon.get("max_hp")), 1.0)
+		var s_hp := summon.hp
+		var s_max_hp := maxf(summon.max_hp, 1.0)
 		var s_rig_v: Variant = summon.get("rig")
 		var bar_h := (s_rig_v as SpriteRig2D).bars_height if (s_rig_v != null and is_instance_valid(s_rig_v) and s_rig_v is SpriteRig2D) else 48.0
 		var summon_pos := _interp_pos(summon, interp_frac)

@@ -222,12 +222,10 @@ func get_combat_target(max_dist: float = 280.0) -> Node2D:
 		if d_pl <= max_dist and sc_pl < best_score:
 			best_score = sc_pl
 			best = player_ref
-	if is_inside_tree():
-		for s in get_tree().get_nodes_in_group("player_summon"):
-			if not _is_target_alive(s):
-				continue
-			var summon := s as Node2D
-			if summon.has_method("is_emerging") and bool(summon.call("is_emerging")):
+	var active_s := SoulSoldier2D.get_active_summons()
+	if not active_s.is_empty():
+		for summon in active_s:
+			if not summon.is_inside_tree() or summon.is_emerging():
 				continue
 			var d_s := IsoMath.iso_distance(global_position, summon.global_position)
 			var sc_s := d_s - (18.0 if cur_aggro == summon else 0.0)
@@ -262,12 +260,10 @@ func _find_visible_target(base_sight: float, stealth_sight: float, back_stealth_
 			if not player_stealth or fwd.dot(to_pl) >= 0.05 or dist < back_stealth_dist:
 				best_dist = dist
 				best = player_ref
-	if is_inside_tree():
-		for s in get_tree().get_nodes_in_group("player_summon"):
-			if not _is_target_alive(s):
-				continue
-			var summon := s as Node2D
-			if summon.has_method("is_emerging") and bool(summon.call("is_emerging")):
+	var active_s := SoulSoldier2D.get_active_summons()
+	if not active_s.is_empty():
+		for summon in active_s:
+			if not summon.is_inside_tree() or summon.is_emerging():
 				continue
 			var d_s := IsoMath.iso_distance(global_position, summon.global_position)
 			if d_s <= base_sight and d_s < best_dist:
