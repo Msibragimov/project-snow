@@ -295,6 +295,8 @@ func _clear_projectiles() -> void:
 
 func _on_summon_soldiers_requested(max_count: int, _force_resummon: bool) -> void:
 	if duel.is_busy():
+		SfxSynth.play_sound("ui_click", 0.04, -5.0)
+		hud.show_toast("В дуэли с Тенью стражей призвать нельзя", Color(0.80, 0.68, 1.0), 2.2)
 		return
 	_prune_summons()
 	var cap := mini(max_count, MAX_SUMMON_CHARGES)
@@ -334,11 +336,29 @@ func _on_summon_soldiers_requested(max_count: int, _force_resummon: bool) -> voi
 func _summon_spot_near_hero(slot: int) -> Vector2:
 	var fwd := IsoMath.iso_dir_normalized(player._facing)
 	var side := IsoMath.iso_side(fwd) * (-1.0 if slot == 0 else 1.0)
-	for dist: float in [34.0, 24.0, 44.0]:
-		var cand := player.global_position + IsoMath.screen_dir_to_iso_velocity((fwd * 0.45 + side * 0.95).normalized(), dist)
-		if arena.is_walkable_world(cand):
-			return cand
-	return player.global_position + IsoMath.screen_dir_to_iso_velocity(side, 22.0)
+	var dirs: Array[Vector2] = [
+		(fwd * 0.45 + side * 0.95).normalized(),
+		side,
+		-side,
+		fwd,
+		-fwd,
+	]
+	for d in dirs:
+		for dist: float in [34.0, 24.0, 44.0]:
+			var cand := player.global_position + IsoMath.screen_dir_to_iso_velocity(d, dist)
+			if arena.is_walkable_world(cand):
+				return cand
+	return player.global_position
+
+
+func _teleport_summons_to_hero() -> void:
+	_prune_summons()
+	for s in summons:
+		if s is SoulSoldier2D and is_instance_valid(s):
+			var soldier := s as SoulSoldier2D
+			soldier.global_position = _summon_spot_near_hero(soldier.slot_index)
+			soldier.velocity = Vector2.ZERO
+			soldier.reset_physics_interpolation()
 
 
 func _on_summon_spawned(_soldier: SoulSoldier2D) -> void:
@@ -356,9 +376,10 @@ func _on_summon_died(soldier: SoulSoldier2D) -> void:
 		hud.show_toast("Страж пал (%d в строю)" % summons.size(), Color(0.74, 0.90, 1.0), 2.0)
 
 
-func _on_summons_clear_requested() -> void:
+func _on_summons_clear_requested(reset_charges: bool = true) -> void:
 	clear_summons()
-	summon_charges_remaining = MAX_SUMMON_CHARGES
+	if reset_charges:
+		summon_charges_remaining = MAX_SUMMON_CHARGES
 
 
 func _prune_summons() -> void:
@@ -479,6 +500,7 @@ func _execute_interact(nearest: Dictionary, fighting: bool) -> void:
 				player.global_position = arena.boss_entry_inside_pos
 				player.reset_physics_interpolation()
 				arena.set_fog_gate_locked(true)
+				_teleport_summons_to_hero()
 				SfxSynth.play_sound("bonfire_rest", 0.05, -4.0)
 				hud.show_toast("Двор Вечного Пепла — Страж Пепла", Color(0.96, 0.72, 0.36))
 		"rune_stone":
@@ -518,7 +540,7 @@ func _on_bonfire_rest_requested() -> void:
 	hud.clear_outcome()
 	hud.refresh_bonfire_menu(player)
 	if player.defense_style == "necromancer":
-		hud.show_toast("Отдых завершён: ОЗ, ОК, Ядро ОЗ 100%, стражи душ (%d/%d) и пояс обновлены" % [summon_charges_remaining, MAX_SUMMON_CHARGES], Color(0.74, 0.92, 1.0))
+		hud.show_toast("Отдых завершён: ОЗ, ОК, Ядро ОЗ 100%%, стражи душ (%d/%d) и пояс обновлены" % [summon_charges_remaining, MAX_SUMMON_CHARGES], Color(0.74, 0.92, 1.0))
 	else:
 		hud.show_toast("Отдых завершён: ОЗ, ОК и Ядро ОЗ 100%, заряды Рывка и пояс обновлены", Color(1.0, 0.78, 0.36))
 

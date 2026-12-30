@@ -244,9 +244,10 @@ func _physics_process(delta: float) -> void:
 		_dissolve()
 		return
 
-	# Если игрок сильно ушёл (телепорт между площадками) — перепрыгиваем к нему.
+	# Если игрок сильно ушёл (телепорт между площадками) — перепрыгиваем к нему в проходимую точку.
 	if IsoMath.iso_distance(global_position, player_ref.global_position) > TELEPORT_DIST and _get_focus_target() == null:
-		global_position = _desired_guard_pos()
+		global_position = _safe_teleport_pos()
+		velocity = Vector2.ZERO
 		reset_physics_interpolation()
 		if _has_valid_rig():
 			rig.spawn_hit_burst(Color(0.74, 0.92, 1.0), 10)
@@ -370,6 +371,20 @@ func _desired_guard_pos() -> Vector2:
 	var side := IsoMath.iso_side(fwd) * (-1.0 if slot_index == 0 else 1.0)
 	var offset := IsoMath.screen_dir_to_iso_velocity(side * 0.88 - fwd * 0.36, 38.0)
 	return player_ref.global_position + offset
+
+
+func _safe_teleport_pos() -> Vector2:
+	var preferred := _desired_guard_pos()
+	if arena_ref == null or not is_instance_valid(arena_ref) or arena_ref.is_walkable_world(preferred):
+		return preferred
+	var fwd := IsoMath.iso_dir_normalized(player_ref._facing)
+	var side := IsoMath.iso_side(fwd) * (-1.0 if slot_index == 0 else 1.0)
+	for d: Vector2 in [side, -side, fwd, -fwd, (fwd + side).normalized(), (fwd - side).normalized()]:
+		for dist: float in [32.0, 22.0, 42.0]:
+			var cand := player_ref.global_position + IsoMath.screen_dir_to_iso_velocity(d, dist)
+			if arena_ref.is_walkable_world(cand):
+				return cand
+	return player_ref.global_position
 
 
 func _process_follow(delta: float) -> void:
@@ -517,10 +532,15 @@ func _apply_ally_separation(delta: float) -> void:
 	for other in get_tree().get_nodes_in_group("player_summon"):
 		if other == self or not (other is Node2D) or not is_instance_valid(other) or (other as Node).is_queued_for_deletion():
 			continue
-		var diff := global_position - (other as Node2D).global_position
-		var dist := diff.length()
-		if dist > 0.1 and dist < 20.0:
-			velocity += diff.normalized() * (20.0 - dist) * 5.0 * delta * 60.0 * 0.12
+		var other_pos := (other as Node2D).global_position
+		var iso_dist := IsoMath.iso_distance(global_position, other_pos)
+		if iso_dist < 22.0:
+			var push_dir: Vector2
+			if iso_dist > 0.1:
+				push_dir = IsoMath.iso_dir_normalized(global_position - other_pos)
+			else:
+				push_dir = Vector2(-1.0 if slot_index == 0 else 1.0, 0.0)
+			velocity += IsoMath.screen_dir_to_iso_velocity(push_dir, (22.0 - iso_dist) * 36.0 * delta)
 
 
 func _clear_enemy_aggro_refs() -> void:
