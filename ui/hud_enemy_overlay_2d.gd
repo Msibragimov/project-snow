@@ -6,6 +6,11 @@ extends Control
 var _bars_pool: Array[Dictionary] = []
 var _summon_bars_pool: Array[Dictionary] = []
 var _lock_reticle: HudWidgets2D.SekiroLockReticleControl
+# Позиции врагов и стражей на двух последних тиках физики (как в PixelScreen2D):
+# в Godot 4 2D у Node2D нет get_global_transform_interpolated(), поэтому интерполируем
+# полоски и прицел через Engine.get_physics_interpolation_fraction().
+var _pos_prev: Dictionary = {}
+var _pos_curr: Dictionary = {}
 
 
 func _ready() -> void:
@@ -98,6 +103,41 @@ func _build_pool() -> void:
 		})
 
 
+## Снять позиции врагов и стражей в конце тика физики (process_physics_priority = 1000).
+func track_positions(enemies: Array[Node2D], summons: Array) -> void:
+	var seen := {}
+	for enemy: Node2D in enemies:
+		if enemy != null and is_instance_valid(enemy) and not enemy.is_queued_for_deletion():
+			_record_node_pos(enemy, seen)
+	for s_v: Variant in summons:
+		if s_v != null and is_instance_valid(s_v) and s_v is Node2D and not (s_v as Node).is_queued_for_deletion():
+			_record_node_pos(s_v as Node2D, seen)
+	if _pos_curr.size() > seen.size():
+		for id: int in _pos_curr.keys():
+			if not seen.has(id):
+				_pos_curr.erase(id)
+				_pos_prev.erase(id)
+
+
+func _record_node_pos(node: Node2D, seen: Dictionary) -> void:
+	var id := node.get_instance_id()
+	seen[id] = true
+	var cur := node.global_position
+	var prev: Vector2 = _pos_curr.get(id, cur)
+	# При телепорте (врата босса / респаун) сбрасываем, чтобы полоска не тянулась через карту.
+	if prev.distance_squared_to(cur) > 64.0 * 64.0:
+		prev = cur
+	_pos_prev[id] = prev
+	_pos_curr[id] = cur
+
+
+func _interp_pos(node: Node2D, frac: float) -> Vector2:
+	var id := node.get_instance_id()
+	if _pos_curr.has(id) and _pos_prev.has(id):
+		return (_pos_prev[id] as Vector2).lerp(_pos_curr[id] as Vector2, frac)
+	return node.global_position
+
+
 func update_enemies(
 	delta: float,
 	enemies: Array[Node2D],
@@ -116,9 +156,10 @@ func update_enemies(
 	if cam == null:
 		return
 
+	var interp_frac := Engine.get_physics_interpolation_fraction()
 	var atk_hint := InputBindings2D.get_compact_hint("attack_primary")
 	var bar_idx := 0
-	for enemy in enemies:
+	for enemy: Node2D in enemies:
 		if not is_instance_valid(enemy) or bool(enemy.call("is_dead")):
 			continue
 		var e_hp := float(enemy.get("hp"))
@@ -128,6 +169,7 @@ func update_enemies(
 		var e_stun := float(enemy.get("stun_buildup"))
 		var e_alerted := bool(enemy.get("is_alerted"))
 
+		var enemy_pos := _interp_pos(enemy, interp_frac)
 		var rig := enemy.get("rig") as SpriteRig2D
 		var show_bar := e_alerted or e_hp < e_max_hp - 0.5 or e_pos > 1.0 or e_stun > 1.0
 		if show_bar and bar_idx < _bars_pool.size():
@@ -139,7 +181,7 @@ func update_enemies(
 			var stun_fill: ColorRect = slot["stun"]
 			var st_lbl: Label = slot["lbl"]
 
-			var top_vp := cam.get_canvas_transform() * (enemy.global_position + Vector2(0.0, -rig.bars_height))
+			var top_vp := cam.get_canvas_transform() * (enemy_pos + Vector2(0.0, -rig.bars_height))
 			var sx := screen_rect.position.x + (top_vp.x / float(maxi(viewport_size.x, 1))) * screen_rect.size.x
 			var sy := screen_rect.position.y + (top_vp.y / float(maxi(viewport_size.y, 1))) * screen_rect.size.y
 			root.visible = true
@@ -175,7 +217,7 @@ func update_enemies(
 				st_lbl.visible = false
 
 		if locked_target == enemy and _lock_reticle != null:
-			var chest_vp := cam.get_canvas_transform() * (enemy.global_position + Vector2(0.0, -22.0))
+			var chest_vp := cam.get_canvas_transform() * (enemy_pos + Vector2(0.0, -22.0))
 			var cx := screen_rect.position.x + (chest_vp.x / float(maxi(viewport_size.x, 1))) * screen_rect.size.x
 			var cy := screen_rect.position.y + (chest_vp.y / float(maxi(viewport_size.y, 1))) * screen_rect.size.y
 			_lock_reticle.visible = true
@@ -196,7 +238,8 @@ func update_enemies(
 		var s_max_hp := maxf(float(summon.get("max_hp")), 1.0)
 		var s_rig_v: Variant = summon.get("rig")
 		var bar_h := (s_rig_v as SpriteRig2D).bars_height if (s_rig_v != null and is_instance_valid(s_rig_v) and s_rig_v is SpriteRig2D) else 48.0
-		var s_top_vp := cam.get_canvas_transform() * (summon.global_position + Vector2(0.0, -bar_h))
+		var summon_pos := _interp_pos(summon, interp_frac)
+		var s_top_vp := cam.get_canvas_transform() * (summon_pos + Vector2(0.0, -bar_h))
 		var ssx := screen_rect.position.x + (s_top_vp.x / float(maxi(viewport_size.x, 1))) * screen_rect.size.x
 		var ssy := screen_rect.position.y + (s_top_vp.y / float(maxi(viewport_size.y, 1))) * screen_rect.size.y
 		var s_slot := _summon_bars_pool[s_idx]

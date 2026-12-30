@@ -146,6 +146,7 @@ func _connect_hud() -> void:
 func _physics_process(_delta: float) -> void:
 	if not get_tree().paused:
 		screen.track_focus(_camera_focus())
+		hud.track_overlay_positions(all_enemies(), summons)
 
 
 func _process(delta: float) -> void:
@@ -165,11 +166,13 @@ func _process(delta: float) -> void:
 
 	player.in_combat = fighting
 	player.in_ice_water = arena.is_in_ice_water(player.global_position)
+	# Сначала обновляем масштаб окна/SubViewport, чтобы _to_screen_grid() в камере
+	# сразу использовал актуальный _pixel_scale без лага на 1 кадр при ресайзе или F2.
+	var screen_rect := screen.fit_to_window()
 	if not paused:
 		if player.in_ice_water:
 			player.apply_environment_frost(delta)
 		screen.update_camera(delta, _camera_focus())
-	var screen_rect := screen.fit_to_window()
 
 	hud.update_state(
 		delta, player, all_enemies(), screen.camera, screen.viewport.size, screen_rect,

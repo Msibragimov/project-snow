@@ -524,6 +524,11 @@ func update_state(
 		_enemy_overlay.update_enemies(delta, enemies, player.lock_on_target, cam, viewport_size, screen_rect)
 
 
+func track_overlay_positions(enemies: Array[Node2D], summons: Array) -> void:
+	if _enemy_overlay != null:
+		_enemy_overlay.track_positions(enemies, summons)
+
+
 func _sync_belt_cells(player: Player2D) -> void:
 	if player == null:
 		return
