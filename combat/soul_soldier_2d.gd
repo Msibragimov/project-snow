@@ -301,7 +301,9 @@ func _process_emerging(delta: float) -> void:
 	if _state_timer <= 0.0:
 		_update_emerge_transform(1.0)
 		if _rise_fx != null and is_instance_valid(_rise_fx):
-			_rise_fx.visible = false
+			# Удаляем узел, чтобы родительская обёртка PixelGroup2D (CanvasGroup) тоже освободилась.
+			_rise_fx.queue_free()
+		_rise_fx = null
 		_state = State.FOLLOW
 
 
