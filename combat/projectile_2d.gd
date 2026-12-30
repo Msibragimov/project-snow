@@ -140,7 +140,7 @@ func _physics_process(delta: float) -> void:
 		var src_node: Node2D = _shooter if (_shooter != null and is_instance_valid(_shooter)) else null
 		var active_s := SoulSoldier2D.get_active_summons()
 		for summon in active_s:
-			if not summon.is_inside_tree() or summon.is_emerging():
+			if not summon.is_inside_tree() or summon.process_mode == Node.PROCESS_MODE_DISABLED or summon.is_emerging():
 				continue
 			var closest_s := Geometry2D.get_closest_point_to_segment(summon.global_position, prev_pos, next_pos)
 			if IsoMath.iso_distance(closest_s, summon.global_position) <= 18.0:

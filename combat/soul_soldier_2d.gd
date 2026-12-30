@@ -380,15 +380,16 @@ func _pick_target() -> Node2D:
 		return null
 	# Режим охраны: защищаем игрока от врагов поблизости (манекен трогаем только по фокусу).
 	var best: Node2D = null
-	var best_dist := GUARD_ENGAGE_RADIUS
+	var best_dist := INF
 	for e in get_tree().get_nodes_in_group("enemy"):
 		if not _is_enemy_alive(e):
 			continue
 		var enemy := e as Node2D
-		if enemy.name.begins_with("Dummy"):
+		if enemy.process_mode == Node.PROCESS_MODE_DISABLED or enemy.name.begins_with("Dummy"):
 			continue
 		var d_player := IsoMath.iso_distance(player_ref.global_position, enemy.global_position)
-		if d_player < best_dist:
+		var engage_r := 360.0 if enemy.is_in_group("shadow") else GUARD_ENGAGE_RADIUS
+		if d_player < engage_r and d_player < best_dist:
 			best_dist = d_player
 			best = enemy
 	return best
@@ -450,7 +451,7 @@ func _process_chase(delta: float) -> void:
 		if tgt == null:
 			tgt = _pick_target()
 			_target = tgt
-		elif IsoMath.iso_distance(player_ref.global_position, tgt.global_position) > GUARD_LEASH_RADIUS:
+		elif not tgt.is_in_group("shadow") and IsoMath.iso_distance(player_ref.global_position, tgt.global_position) > GUARD_LEASH_RADIUS:
 			_target = null
 			tgt = null
 
@@ -556,7 +557,7 @@ func _process_stagger(delta: float) -> void:
 
 func _apply_ally_separation(delta: float) -> void:
 	for other in SoulSoldier2D.get_active_summons():
-		if other == self:
+		if other == self or other.process_mode == Node.PROCESS_MODE_DISABLED:
 			continue
 		var other_pos := other.global_position
 		var iso_dist := IsoMath.iso_distance(global_position, other_pos)

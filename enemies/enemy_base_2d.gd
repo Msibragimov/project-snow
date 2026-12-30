@@ -225,7 +225,7 @@ func get_combat_target(max_dist: float = 280.0) -> Node2D:
 	var active_s := SoulSoldier2D.get_active_summons()
 	if not active_s.is_empty():
 		for summon in active_s:
-			if not summon.is_inside_tree() or summon.is_emerging():
+			if not summon.is_inside_tree() or summon.process_mode == Node.PROCESS_MODE_DISABLED or summon.is_emerging():
 				continue
 			var d_s := IsoMath.iso_distance(global_position, summon.global_position)
 			var sc_s := d_s - (18.0 if cur_aggro == summon else 0.0)
@@ -263,7 +263,7 @@ func _find_visible_target(base_sight: float, stealth_sight: float, back_stealth_
 	var active_s := SoulSoldier2D.get_active_summons()
 	if not active_s.is_empty():
 		for summon in active_s:
-			if not summon.is_inside_tree() or summon.is_emerging():
+			if not summon.is_inside_tree() or summon.process_mode == Node.PROCESS_MODE_DISABLED or summon.is_emerging():
 				continue
 			var d_s := IsoMath.iso_distance(global_position, summon.global_position)
 			if d_s <= base_sight and d_s < best_dist:

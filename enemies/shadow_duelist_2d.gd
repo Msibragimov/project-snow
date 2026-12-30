@@ -183,15 +183,37 @@ func _player_state() -> int:
 	return int(player_ref.get("_state")) if player_ref != null and is_instance_valid(player_ref) else -1
 
 
-func _dist_to_player() -> float:
-	if player_ref == null or not is_instance_valid(player_ref):
+func _dist_to(target: Node2D) -> float:
+	if target == null or not is_instance_valid(target):
 		return 9999.0
-	return IsoMath.iso_distance(global_position, player_ref.global_position)
+	return IsoMath.iso_distance(global_position, target.global_position)
+
+
+func _dist_to_player() -> float:
+	return _dist_to(player_ref)
+
+
+func _face(target: Node2D) -> void:
+	if target != null and is_instance_valid(target):
+		_facing = IsoMath.iso_dir_normalized(target.global_position - global_position)
 
 
 func _face_player() -> void:
-	if player_ref != null and is_instance_valid(player_ref):
-		_facing = IsoMath.iso_dir_normalized(player_ref.global_position - global_position)
+	_face(player_ref)
+
+
+func _duel_target() -> Node2D:
+	var t := get_combat_target(360.0)
+	if t != null:
+		return t
+	return player_ref if _player_ok() else null
+
+
+func _active_duel_target() -> Node2D:
+	var cur := _get_valid_aggro()
+	if cur != null:
+		return cur
+	return _duel_target()
 
 
 func _is_neutral() -> bool:
@@ -223,6 +245,7 @@ func _watch_player() -> void:
 		var habit := bool(_p("punish_heal", false))
 		_heal_punish_cd = 3.0
 		if habit or _rng.randf() < 0.45:
+			aggro_target = player_ref
 			_start_move(Move.LUNGE)
 			if habit:
 				_taunt("heal", "Тень: «Ты снова лечишься на низком здоровье...»")
@@ -232,6 +255,7 @@ func _watch_player() -> void:
 	if _player_was_rolling and not rolling and bool(_p("punish_dodge", false)):
 		if _catch_cd <= 0.0 and dist < 80.0 and _is_neutral():
 			_catch_cd = 2.6
+			aggro_target = player_ref
 			_start_move(Move.CATCH)
 			_taunt("dodge", "Тень: «Опять %s? Я уже там.»" % ShadowMemory2D.side_name_ru(str(_p("fav_side", ""))))
 	_player_was_rolling = rolling
@@ -240,12 +264,13 @@ func _watch_player() -> void:
 # ------------------------------------------------------------------ движение
 
 func _process_chase(delta: float) -> void:
-	if not _player_ok():
+	var target := _duel_target()
+	if target == null:
 		velocity = velocity.lerp(Vector2.ZERO, 8.0 * delta)
 		rig.set_pose("idle", _facing, -1.0, 0.0, delta)
 		return
-	var dist := _dist_to_player()
-	_face_player()
+	var dist := _dist_to(target)
+	_face(target)
 	var keep := float(_kit.get("keep_dist", 0.0))
 	# Маг: держит дистанцию и стреляет.
 	if keep > 0.0 and not _aggressive():
@@ -256,7 +281,7 @@ func _process_chase(delta: float) -> void:
 			velocity = IsoMath.screen_dir_to_iso_velocity(-_facing, float(_kit.get("speed", 76.0)) * 0.8)
 			rig.set_pose("walk", _facing, -1.0, 0.0, delta)
 			if dist < 34.0 and _attack_cooldown <= 0.0:
-				_choose_attack(dist)
+				_choose_attack(dist, target)
 			return
 	var engage := 34.0 if _aggressive() else 40.0
 	if dist > engage:
@@ -268,7 +293,7 @@ func _process_chase(delta: float) -> void:
 		elif _attack_cooldown <= 0.0 and bool(_kit.get("ranged", false)) and dist > 80.0 and _rng.randf() < 0.02:
 			_start_move(Move.FIREBALL)
 	elif _attack_cooldown <= 0.0:
-		_choose_attack(dist)
+		_choose_attack(dist, target)
 	else:
 		_state = AIState.STRAFE
 		_state_timer = _rng.randf_range(0.4, 0.8)
@@ -276,18 +301,19 @@ func _process_chase(delta: float) -> void:
 
 
 func _process_strafe(delta: float) -> void:
-	if not _player_ok():
+	var target := _duel_target()
+	if target == null:
 		_state = AIState.CHASE
 		return
 	_state_timer -= delta
-	var dist := _dist_to_player()
-	_face_player()
+	var dist := _dist_to(target)
+	_face(target)
 	var perp := IsoMath.iso_side(_facing) * _strafe_dir
 	var keep := (_facing * 0.4) if dist > 46.0 else (-_facing * 0.3)
 	velocity = IsoMath.screen_dir_to_iso_velocity((perp + keep).normalized(), 46.0)
 	rig.set_pose("walk", _facing, -1.0, 0.0, delta)
 	if _attack_cooldown <= 0.0 and dist <= 52.0:
-		_choose_attack(dist)
+		_choose_attack(dist, target)
 	elif _def_cooldown <= 0.0 and dist <= 60.0 and _rng.randf() < float(_kit.get("block", 0.2)) * 0.05:
 		_state = AIState.GUARD
 		_state_timer = 0.55
@@ -298,11 +324,13 @@ func _process_strafe(delta: float) -> void:
 func _process_guard(delta: float) -> void:
 	_state_timer -= delta
 	velocity = velocity.lerp(Vector2.ZERO, 9.0 * delta)
-	_face_player()
+	var target := _active_duel_target()
+	if target != null:
+		_face(target)
 	rig.set_pose("block", _facing, 0.0, 0.0, delta)
 	if _state_timer <= 0.0:
-		if _attack_cooldown <= 0.0 and _dist_to_player() <= 52.0:
-			_choose_attack(_dist_to_player())
+		if _attack_cooldown <= 0.0 and target != null and _dist_to(target) <= 52.0:
+			_choose_attack(_dist_to(target), target)
 		else:
 			_state = AIState.CHASE
 
@@ -326,8 +354,8 @@ func _learned_mult(move: int) -> float:
 	return 0.4 + rate * 2.4  # 30% попаданий ≈ ×1.1; 70% ≈ ×2.1
 
 
-func _choose_attack(dist: float) -> void:
-	var p_blocking := _player_ok() and bool(player_ref.get("is_blocking"))
+func _choose_attack(dist: float, target: Node2D = null) -> void:
+	var p_blocking := (target is Player2D) and _player_ok() and bool(player_ref.get("is_blocking"))
 	if bool(_p("punish_block", false)) and p_blocking and _rng.randf() < 0.6:
 		_start_move(Move.GUARD_BREAK)
 		return
@@ -373,7 +401,9 @@ func _start_move(move: int, chain_followup: bool = false) -> void:
 	_windup_duration = windup + _hold_left
 	_state = AIState.WINDUP
 	_state_timer = _windup_duration
-	_face_player()
+	var aim_t := _active_duel_target()
+	if aim_t != null:
+		_face(aim_t)
 	_telegraph.active = true
 	_telegraph.col = data["col"]
 	_telegraph.reach = float(data["reach"])
@@ -424,8 +454,9 @@ func _process_windup(delta: float) -> void:
 		_windup_elapsed += delta
 	var prog := _windup_progress()
 	# Прицел честный: доводится только до 70% замаха.
-	if _player_ok() and prog < 0.7:
-		_face_player()
+	var aim_t := _active_duel_target()
+	if aim_t != null and prog < 0.7:
+		_face(aim_t)
 	_telegraph.dir = _facing
 	_telegraph.prog = prog
 	_telegraph.hold = holding
@@ -466,16 +497,18 @@ func _process_attack_active(delta: float) -> void:
 	velocity = IsoMath.screen_dir_to_iso_velocity(_facing, _attack_lunge()) * (1.0 - prog * 0.6)
 	rig.set_pose("attack", _facing, prog, 0.0, delta)
 
-	if not _did_hit_this_swing and _player_ok():
-		var dist := _dist_to_player()
+	var hit_target := _active_duel_target()
+	if not _did_hit_this_swing and hit_target != null and is_instance_valid(hit_target):
+		var dist := _dist_to(hit_target)
 		if dist <= _attack_reach():
-			var to_pl := Vector2(player_ref.global_position.x - global_position.x, (player_ref.global_position.y - global_position.y) * 2.0).normalized()
+			var to_t := Vector2(hit_target.global_position.x - global_position.x, (hit_target.global_position.y - global_position.y) * 2.0).normalized()
 			var fwd := Vector2(_facing.x, _facing.y * 2.0).normalized()
-			if dist < 16.0 or fwd.dot(to_pl) >= -0.05:
+			if dist < 16.0 or fwd.dot(to_t) >= -0.05:
 				_did_hit_this_swing = true
-				var was_blocking := bool(player_ref.get("is_blocking"))
-				var res := str(player_ref.call("receive_enemy_attack", float(data["dmg"]), float(data["pos"]), _facing, "", 0.0, self, _move_flags()))
-				if memory != null:
+				var is_pl := hit_target is Player2D
+				var was_blocking := is_pl and bool(hit_target.get("is_blocking"))
+				var res := str(hit_target.call("receive_enemy_attack", float(data["dmg"]), float(data["pos"]), _facing, "", 0.0, self, _move_flags()))
+				if is_pl and memory != null:
 					memory.record_shadow_move(MOVE_NAMES[_move], res == "hit" or res == "killed")
 				if res == "parried":
 					_chain_left = 0
@@ -488,11 +521,11 @@ func _process_attack_active(delta: float) -> void:
 					_state = AIState.STAGGER
 					_state_timer = 0.44
 					return
-				if _move == Move.DELAYED and (res == "hit" or (res == "blocked" and was_blocking)) and bool(_p("punish_parry", false)):
+				if is_pl and _move == Move.DELAYED and (res == "hit" or (res == "blocked" and was_blocking)) and bool(_p("punish_parry", false)):
 					_taunt("parry", "Тень: «Ты жмёшь блок раньше, чем я бью.»")
-				if _move == Move.GUARD_BREAK and res == "hit" and was_blocking:
+				if is_pl and _move == Move.GUARD_BREAK and res == "hit" and was_blocking:
 					_taunt("block", "Тень: «Прячешься за щитом. Как всегда.»")
-		elif _state_timer <= 0.0 and memory != null:
+		elif _state_timer <= 0.0 and hit_target is Player2D and memory != null:
 			memory.record_shadow_move(MOVE_NAMES[_move], false)
 
 	if _state_timer <= 0.0:
@@ -533,12 +566,13 @@ func receive_attack(
 	var to_atk := Vector2(-push_dir.x, -push_dir.y * 2.0).normalized()
 	var from_front := fwd.dot(to_atk) >= -0.15
 
-	if not atk.is_heavy and not special and from_front and not hard_disabled:
+	var is_summon_atk := atk.name == "soul_soldier_slash"
+	if not is_summon_atk and not atk.is_heavy and not special and from_front and not hard_disabled:
 		_hit_streak += 1
 		_hit_streak_timer = 1.1
 
 	# Наказание спама ЛКМ: 3-й лёгкий удар подряд парируется (даже из стаггера), следом крит.
-	if bool(_p("punish_mash", false)) and not atk.is_heavy and not special and _hit_streak >= 3 and from_front \
+	if not is_summon_atk and bool(_p("punish_mash", false)) and not atk.is_heavy and not special and _hit_streak >= 3 and from_front \
 			and not hard_disabled and not is_wavering() and not is_exposed() and _state != AIState.ATTACK_ACTIVE:
 		_hit_streak = 0
 		_def_cooldown = 1.0
