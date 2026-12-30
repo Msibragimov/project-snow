@@ -157,6 +157,18 @@ func is_winding_up_attack() -> bool:
 	return not _dead and _state == State.WINDUP
 
 
+## Лечит стража на долю от max_hp (Волна Душ / Жатва Душ). Возвращает восстановленное ОЗ.
+func heal_pct(pct: float) -> float:
+	if _dead or is_queued_for_deletion() or pct <= 0.0:
+		return 0.0
+	var before := hp
+	hp = minf(max_hp, hp + max_hp * pct)
+	var gained := hp - before
+	if gained > 0.1 and _has_valid_rig():
+		rig.spawn_shockwave_ring(Color(0.58, 0.88, 1.0), 26.0, 0.24)
+	return gained
+
+
 ## Тихое снятие стража (отдых у Костра, смена класса, рестарт, смерть игрока) без тоста гибели.
 func dismiss_silently() -> void:
 	if _dead:

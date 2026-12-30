@@ -20,6 +20,7 @@ signal skills_changed
 signal player_projectile_requested(origin: Vector2, dir: Vector2, tag: String, dmg: float, pos_dmg: float, tint: Color, statuses: Array)
 signal summon_soldiers_requested(count: int, force_resummon: bool)
 signal summons_clear_requested(reset_charges: bool)
+signal summon_support_requested(heal_pct: float, refund_charges: int, reason: String)
 signal focus_command_issued(target: Node2D)
 
 enum State {
@@ -636,6 +637,8 @@ func on_enemy_vanquished(was_execution: bool) -> void:
 	_event(&"essence_absorbed", {"execution": was_execution})
 	if was_execution and gained > 0.5:
 		emit_signal("toast_requested", "✦ Жатва Сосуда: +%d Ядра ОЗ" % int(round(gained)), Color(0.95, 0.34, 0.38))
+	if loadout.has_passive("soul_harvest"):
+		summon_support_requested.emit(0.25, 1, "Жатва Душ")
 
 
 func _award_combat_focus(amount: float) -> void:
@@ -1456,6 +1459,11 @@ func _process_attack_windup(delta: float) -> void:
 			_emit_attack_projectiles()
 		elif not _is_skill_attack and not _is_counter_attack and current_weapon != null and current_weapon.summon_count > 0:
 			summon_soldiers_requested.emit(current_weapon.summon_count, _current_attack.is_heavy)
+		if _is_skill_attack:
+			var heal_s := float(_current_skill.get("heal_summons_pct", 0.0))
+			var refund_s := int(_current_skill.get("refund_summon_charges", 0))
+			if heal_s > 0.0 or refund_s > 0:
+				summon_support_requested.emit(heal_s, refund_s, str(_current_skill.get("name", "")))
 		var ring_radius := 0.0
 		if _current_attack_360 and not _projectile_attack:
 			ring_radius = maxf(48.0, _current_skill_reach if _is_skill_attack else current_weapon.reach_px + 8.0)
@@ -1570,9 +1578,16 @@ func _deliver_hit(enemy: Node2D) -> void:
 		var st_mult := 0.35 if bool(hit_res.get("blocked", false)) else 1.0
 		for st in _get_hit_statuses():
 			enemy.call("add_status_buildup", str(st[0]), float(st[1]) * st_mult)
-	# Проклятый Серп: намеренно срабатывает при любом попадании по хитбоксу (даже в полный блок) —
-	# снижает защиту на 10% и вешает отравление на 1 минуту (10% макс. ОЗ).
-	if not _is_skill_attack and current_weapon != null:
+	# Проклятый Серп и навыки Некроманта: намеренно срабатывают при любом попадании по хитбоксу (даже в полный блок) —
+	# снижают защиту на 10% и вешают отравление на 1 минуту (10% макс. ОЗ).
+	if _is_skill_attack:
+		var shred: Array = _current_skill.get("defense_shred", [])
+		if shred.size() >= 2 and enemy.has_method("apply_defense_shred"):
+			enemy.call("apply_defense_shred", float(shred[0]), float(shred[1]))
+		var cpoison: Array = _current_skill.get("cursed_poison", [])
+		if cpoison.size() >= 2 and enemy.has_method("apply_cursed_poison"):
+			enemy.call("apply_cursed_poison", float(cpoison[0]), float(cpoison[1]))
+	elif current_weapon != null:
 		if current_weapon.defense_shred_pct > 0.0 and enemy.has_method("apply_defense_shred"):
 			enemy.call("apply_defense_shred", current_weapon.defense_shred_pct, current_weapon.defense_shred_duration)
 		if current_weapon.slow_poison_max_hp_pct > 0.0 and enemy.has_method("apply_cursed_poison"):

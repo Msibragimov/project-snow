@@ -116,6 +116,7 @@ func _connect_player() -> void:
 	)
 	player.summon_soldiers_requested.connect(_on_summon_soldiers_requested)
 	player.summons_clear_requested.connect(_on_summons_clear_requested)
+	player.summon_support_requested.connect(_on_summon_support_requested)
 	player.focus_command_issued.connect(_on_focus_command_issued)
 
 
@@ -380,6 +381,27 @@ func _on_summons_clear_requested(reset_charges: bool = true) -> void:
 	clear_summons()
 	if reset_charges:
 		summon_charges_remaining = MAX_SUMMON_CHARGES
+
+
+func _on_summon_support_requested(heal_pct: float, refund_charges: int, reason: String) -> void:
+	_prune_summons()
+	var prev_charges := summon_charges_remaining
+	if refund_charges > 0:
+		summon_charges_remaining = mini(MAX_SUMMON_CHARGES, summon_charges_remaining + refund_charges)
+	var gained_charges := summon_charges_remaining - prev_charges
+	var healed_count := 0
+	if heal_pct > 0.0:
+		for s in summons:
+			if s is SoulSoldier2D and is_instance_valid(s) and (s as SoulSoldier2D).heal_pct(heal_pct) > 0.1:
+				healed_count += 1
+	if gained_charges > 0 or healed_count > 0:
+		var parts: Array[String] = []
+		if gained_charges > 0:
+			parts.append("+%d заряд душ (%d/%d)" % [gained_charges, summon_charges_remaining, MAX_SUMMON_CHARGES])
+		if healed_count > 0:
+			parts.append("стражи исцелены")
+		var prefix := (reason + ": ") if reason != "" else ""
+		hud.show_toast("✦ " + prefix + ", ".join(parts), Color(0.64, 0.90, 1.0), 2.4)
 
 
 func _prune_summons() -> void:

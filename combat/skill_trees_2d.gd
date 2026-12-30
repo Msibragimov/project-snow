@@ -62,10 +62,13 @@ const TREES: Dictionary = {
 				"desc": "Парированный снаряд летит обратно в стрелка"},
 			{"id": "m_frost_ring", "name": "Кольцо Инея", "kind": "active", "skill": "frost_ring", "tier": 3, "cost": 3, "style": "sorcerer"},
 			{"id": "m_fire_fan", "name": "Огненный Веер", "kind": "active", "skill": "fire_fan", "tier": 3, "cost": 3, "style": "pyromancer"},
+			{"id": "m_soul_nova", "name": "Волна Душ", "kind": "active", "skill": "soul_nova", "tier": 3, "cost": 3, "style": "necromancer"},
 			{"id": "m_shatter", "name": "Хрупкий Лёд", "kind": "passive", "passive": "shatter", "tier": 4, "cost": 3, "style": "sorcerer",
 				"desc": "Тяжёлый удар, контратака или навык по обмороженному врагу раскалывает лёд: Обморожение снимается, враг теряет много Стойки"},
 			{"id": "m_detonate", "name": "Детонация", "kind": "passive", "passive": "detonate", "tier": 4, "cost": 3, "style": "pyromancer",
 				"desc": "Горящий враг, убитый тобой, взрывается и поджигает соседей"},
+			{"id": "m_soul_harvest", "name": "Жатва Душ", "kind": "passive", "passive": "soul_harvest", "tier": 4, "cost": 3, "style": "necromancer",
+				"desc": "Гибель врага возвращает +1 заряд призыва стражей и лечит живых стражей на 25% ОЗ"},
 		],
 	},
 }

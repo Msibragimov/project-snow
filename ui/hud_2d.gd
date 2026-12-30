@@ -118,6 +118,7 @@ const ICON_PLACEHOLDERS: Dictionary = {
 	"skill_blade_wave": "skill_rush",
 	"skill_frost_ring": "skill_frost",
 	"skill_fire_fan": "skill_ember",
+	"skill_soul_nova": "skill_frost",
 	"skill_venom_dagger": "status_poison",
 	"item_throwing_knives": "weapon_north_sword",
 	"item_fire_flask": "item_ash_resin",

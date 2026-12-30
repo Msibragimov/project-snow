@@ -240,6 +240,25 @@ static func get_skill(id: String) -> Dictionary:
 				"spread": [-18.0, 0.0, 18.0],
 				"status": ["burn", 30.0],
 			}
+		"soul_nova":
+			return {
+				"id": "soul_nova",
+				"name": "Волна Душ",
+				"desc": "Взрыв душ по кругу: проклинает врагов (-10% защиты и яд 10% ОЗ за 60с) и лечит живых стражей на 25%",
+				"icon": "skill_soul_nova",
+				"vfx": "skill_frost",
+				"cost": 22.0,
+				"tint": Color(0.46, 0.78, 1.0, 1.0),
+				"atk": CombatTypes.AttackData.new("soul_nova", 22.0, 22.0, 0.070, 76.0, true, false, false, false, 0.22, 0.18, 0.28, 0.0),
+				"stun": 14.0,
+				"reach": 66.0,
+				"hyperarmor": true,
+				"projectile": false,
+				"aoe_360": true,
+				"defense_shred": [0.10, 60.0],
+				"cursed_poison": [0.10, 60.0],
+				"heal_summons_pct": 0.25,
+			}
 	return {}
 
 
@@ -263,6 +282,7 @@ const CHARGED: Dictionary = {
 	"ash_spark": {"name": "Огненный Коллапс", "desc": "Восемь искр во все стороны", "spread": [0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0]},
 	"frost_ring": {"name": "Вечная Зима", "desc": "Огромное кольцо льда, мгновенное Обморожение", "reach": 120.0},
 	"fire_fan": {"name": "Огненная Стена", "desc": "Семь снарядов широким веером", "spread": [-36.0, -24.0, -12.0, 0.0, 12.0, 24.0, 36.0]},
+	"soul_nova": {"name": "Гнев Павших", "desc": "Огромная волна душ, полностью лечит живых стражей и возвращает +1 заряд призыва", "reach": 112.0, "heal_summons_pct": 1.0, "refund_summon_charges": 1},
 }
 
 
